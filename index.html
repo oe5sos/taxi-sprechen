@@ -13,7 +13,7 @@
 (() => {
   "use strict";
   // Immer die neueste Fassung: GitHub Pages lässt die Seite bis zu 10 min im Zwischenspeicher (25.11.).
-  const BAU = "02d51917ca";
+  const BAU = "24f5e32846";
   function neuesteFassung() {
     try {
       fetch("version.json?t=" + Date.now(), { cache: "no-store" }).then((r) => r.json()).then((j) => {
@@ -742,7 +742,7 @@ td.text { white-space: normal; text-align: left; min-width: 180px; }
   const ZAHLART_NAME = { bar: "bar", karte: "Karte", rechnung: "Rechnung", "überweisung": "Überweisung" };
 
   /* ---------- Ablaufprotokoll (nur Abläufe, keine gesprochenen Inhalte) ---------- */
-  const FASSUNG = "App 30.11. 11:32";
+  const FASSUNG = "App 30.11. 14:57";
   const D = {
     id: "d-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), fassung: FASSUNG, start: new Date().toISOString(),
     ua: navigator.userAgent, vollbild: !!navigator.standalone || (window.matchMedia && matchMedia("(display-mode: standalone)").matches),
@@ -1237,6 +1237,8 @@ Regeln:
       const aktionen = anBelegHaengen(v.aktionen, text), quelle = v.quelle;
       const { texte, undo } = await anwenden(aktionen, text);
       protokoll("eingetragen", { quelle, aktionen: aktionen.length, ergebnisse: texte.length });
+      // Feierabend gesagt: die Bilanz steht gleich unten (ohne Claude) (30.11.)
+      if (!S.sample && aktionen.some((a) => (a.aktion === "neu" && a.eintrag?.typ === "ende" && !a.datum) || (a.aktion === "aendern" && a.id === "ende"))) bilanzSchreiben(S.tagId).catch(() => {});
       feld.value = "";
       $("#vorlaeufig").textContent = "";
       if (texte.length) {
@@ -1427,8 +1429,8 @@ Regeln:
     zeigeListe(t);
     const a = t?.auswertung;
     setze("tag-auswertung-text", a?.text || "");
-    setze("tag-auswertung-stand", a?.am ? "Ausgewertet " + new Date(a.am).toLocaleString("de-AT", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" }) : "");
-    $("#tag-auswerten").textContent = a?.text ? "Neu auswerten" : "Tag auswerten lassen";
+    setze("tag-auswertung-stand", a?.am ? (a.art === "bilanz" ? "Gerechnet " : "Ausgewertet ") + new Date(a.am).toLocaleString("de-AT", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" }) : "");
+    $("#tag-auswerten").textContent = S.sample ? (a?.text ? "Neu auswerten" : "Tag auswerten lassen") : (a?.text ? "Bilanz neu rechnen" : "Tagesbilanz");
     zeigeTermine();
   }
 
@@ -1821,8 +1823,54 @@ Regeln:
     return { beginn: t.beginn?.zeit || null, ende: t.ende?.zeit || null, fahrten: k.fahrten, umsatz: r(k.umsatz), bar: r(k.bar), unbar: r(k.unbar), trinkgeld: r(k.trinkgeld), tageskm: r(k.tageskm), besetzt_km: r(k.besetzt), leer_km: r(k.leer), arbeit_min: k.arbeit, ausgaben: r(k.ausgaben), eur_je_km: r(k.eurKm), eur_je_std: r(k.eurStd), vorkommnisse: k.vorfaelle };
   }
   function zaehle(liste, typ, feld, wert) { const o = {}; for (const e of liste || []) { if (e.typ !== typ || !e[feld]) continue; o[e[feld]] = Math.round(((o[e[feld]] || 0) + (wert ? n(e[wert]) || 0 : 1)) * 100) / 100; } return o; }
+  // Tagesbilanz ohne Claude: Zahlen des Tages, Vergleich mit den Tagen davor, und was der Buchhaltung noch fehlt (30.11.)
+  function bilanzText(t, vorher) {
+    const k = kennzahlen(t, false);
+    const e = t?.eintraege || [];
+    const f = e.filter((x) => x.typ === "fahrt"), ausg = e.filter((x) => x.typ === "ausgabe");
+    if (!f.length && !ausg.length && !t?.beginn) return "Noch nichts eingetragen.";
+    const mehr = (zahl, eins, viele) => zahl + " " + (zahl === 1 ? eins : viele);
+    const z = [];
+    z.push(mehr(k.fahrten, "Fahrt", "Fahrten") + ", Umsatz " + euro(k.umsatz) + (k.fahrten ? " (bar " + euro(k.bar) + ", Karte/Rechnung " + euro(k.unbar) + ")" : "") + (k.trinkgeld ? ", dazu " + euro(k.trinkgeld) + " Trinkgeld" : "") + ".");
+    const teile = [];
+    if (k.tageskm != null) teile.push(km(k.tageskm) + " km" + (k.besetzt && k.leer != null ? ", davon " + km(k.leer) + " leer" : ""));
+    if (k.arbeit != null) teile.push(hm(k.arbeit) + " Std. gearbeitet" + (k.pausen ? " (ohne " + k.pausen + " min Pause)" : ""));
+    if (k.eurStd != null) teile.push(euro(k.eurStd, true) + " je Stunde");
+    if (k.eurKm != null) teile.push(zahl2.format(k.eurKm) + " € je km");
+    if (teile.length) z.push(teile.join(", ") + ".");
+    if (k.ausgaben) z.push("Ausgaben " + euro(k.ausgaben) + ", bleiben " + euro(k.umsatz + k.trinkgeld - k.ausgaben) + ".");
+    const mit = (vorher || []).map((x) => kennzahlen(x, false)).filter((x) => x.fahrten > 0);
+    if (mit.length >= 3 && k.fahrten) {
+      const schnitt = mit.reduce((a, x) => a + x.umsatz, 0) / mit.length, d = k.umsatz - schnitt;
+      z.push("Schnitt der letzten " + mit.length + " Arbeitstage: " + euro(schnitt, true) + ", heute " + (Math.abs(d) <= schnitt * 0.05 ? "etwa gleich" : euro(Math.abs(d), true) + (d > 0 ? " mehr" : " weniger")) + ".");
+    }
+    const fehlt = [];
+    const ohnePreis = f.filter((x) => n(x.preis) == null).length;
+    const ohneZahlart = f.filter((x) => n(x.preis) != null && !x.zahlart).length;
+    const ohneBetrag = ausg.filter((x) => n(x.betrag) == null && !x.beleg).length;
+    if (ohnePreis) fehlt.push(mehr(ohnePreis, "Fahrt", "Fahrten") + " ohne Preis");
+    if (ohneZahlart) fehlt.push(mehr(ohneZahlart, "Fahrt", "Fahrten") + " ohne bar oder Karte");
+    if (ohneBetrag) fehlt.push(mehr(ohneBetrag, "Ausgabe", "Ausgaben") + " ohne Betrag und ohne Foto");
+    if (ausg.some((x) => x.kategorie === "Tanken" && n(x.km_stand) == null)) fehlt.push("km-Stand beim Tanken");
+    if (k.fahrten && !t?.beginn) fehlt.push("Tagesbeginn");
+    if (t?.beginn && n(t.beginn.km) == null) fehlt.push("km-Stand bei Beginn");
+    if (t?.ende && n(t.ende.km) == null) fehlt.push("km-Stand bei Ende");
+    z.push(fehlt.length ? "– Für die Buchhaltung fehlt noch: " + fehlt.join(", ") + "." : "– Für die Buchhaltung ist alles da.");
+    return z.join("\n");
+  }
+  async function bilanzSchreiben(tagId) {
+    let vorher = [];
+    try { const q = await S.db.collection("tage").where("datum", ">=", plusTage(tagId, -28)).where("datum", "<", tagId).get(); vorher = q.docs.map((d) => d.data()); } catch {}
+    await schreibeTag(tagId, (t) => { t.auswertung = { text: bilanzText(t, vorher), am: new Date().toISOString(), art: "bilanz" }; });
+    if (tagId === S.tagId) zeigeTag();
+  }
+
   async function auswerten(welche) {
-    if (!S.sample) { melde("Auswerten braucht Claude, das ist hier nicht verfügbar."); return; }
+    if (!S.sample) {
+      if (welche !== "tag") { melde("Auswerten braucht Claude, das ist hier nicht verfügbar."); return; }
+      try { await bilanzSchreiben(S.tagId); } catch (e) { melde("Bilanz ging nicht: " + fehlerText(e)); }
+      return;
+    }
     const knopf = welche === "tag" ? $("#tag-auswerten") : $("#monat-auswerten");
     const ausgabe = welche === "tag" ? $("#tag-auswertung-text") : $("#monat-auswertung-text");
     knopf.disabled = true; knopf.textContent = "Claude schreibt …";
@@ -2111,7 +2159,7 @@ Nichts erfinden. Keine Aussagen über Tarife, Steuern oder Recht.`;
   });
   const belegKnopf = () => { $("#beleg-knopf").hidden = !(S.assets || (S.sample && S.bilder)); };
   c.use("sample").then(async (s) => {
-    S.sample = s; $("#tag-auswertung").hidden = !s; if (S.monat) zeigeMonat();
+    S.sample = s; if (S.monat) zeigeMonat(); // Tagesbereich bleibt sichtbar: ohne Claude rechnet die Seite die Bilanz selbst (30.11.)
     if (s) { try { S.bilder = !!(await s.limits())?.images; } catch { S.bilder = false; } }
     belegKnopf();
   });
