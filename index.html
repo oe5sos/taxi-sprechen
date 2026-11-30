@@ -13,7 +13,7 @@
 (() => {
   "use strict";
   // Immer die neueste Fassung: GitHub Pages lässt die Seite bis zu 10 min im Zwischenspeicher (25.11.).
-  const BAU = "24f5e32846";
+  const BAU = "60cc9429b6";
   function neuesteFassung() {
     try {
       fetch("version.json?t=" + Date.now(), { cache: "no-store" }).then((r) => r.json()).then((j) => {
@@ -373,7 +373,7 @@ body {
   -webkit-text-size-adjust: 100%;
 }
 body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 10; background: var(--bg); }
-.wrap { max-width: 640px; margin: 0 auto; display: flex; flex-direction: column; gap: 18px; }
+.wrap { max-width: 640px; width: 100%; margin: 0 auto; display: flex; flex-direction: column; gap: 18px; }
 button, input, textarea, select { font: inherit; color: inherit; }
 button { cursor: pointer; }
 :focus-visible { outline: 3px solid var(--amber); outline-offset: 2px; }
@@ -535,9 +535,12 @@ thead th { font-size: 12px; letter-spacing: .07em; text-transform: uppercase; co
 tbody tr { border-top: 1px solid var(--line); }
 tbody tr:first-child { border-top: 0; }
 tbody tr[data-tag] { cursor: pointer; }
+tbody tr.warn td:last-child { color: var(--warn); font-weight: 600; }
 tfoot td { border-top: 2px solid var(--ink); font-weight: 700; }
 td.num, th.num { font-family: var(--f-num); }
 td.text { white-space: normal; text-align: left; min-width: 180px; }
+td small.unter { display: block; font-size: 13px; color: var(--muted); font-weight: 400; margin-top: 2px; }
+@media (max-width: 430px) { th, td { padding: 9px 7px; } }
 
 /* Meldung */
 .toast {
@@ -702,10 +705,27 @@ td.text { white-space: normal; text-align: left; min-width: 180px; }
       </div>
     </div>
 
+    <div class="abschnitt" id="kmluecken-abschnitt" hidden>
+      <h2>Kilometer zwischen den Schichten</h2>
+      <p class="hinweis" id="kmluecken-text"></p>
+      <div class="tabelle-huelle">
+        <table><thead><tr><th>Feierabend → Beginn</th><th class="num">dazwischen</th></tr></thead><tbody id="kmluecken-tabelle"></tbody></table>
+      </div>
+    </div>
+
+    <div class="abschnitt" id="tank-abschnitt" hidden>
+      <h2>Tankbuch</h2>
+      <p class="hinweis" id="tank-text"></p>
+      <div class="tabelle-huelle">
+        <table><thead><tr><th>Tag</th><th class="num">Liter</th><th class="num">Betrag</th><th class="num">€/l</th><th class="num">km</th><th class="num">l/100</th></tr></thead><tbody id="tank-tabelle"></tbody></table>
+      </div>
+    </div>
+
     <div class="abschnitt" id="ausgaben-abschnitt" hidden>
       <h2>Ausgaben nach Art</h2>
+      <p class="hinweis" id="ausgaben-text" hidden></p>
       <div class="tabelle-huelle">
-        <table><thead><tr><th>Art</th><th class="num">Anzahl</th><th class="num">Betrag</th></tr></thead><tbody id="ausgaben-tabelle"></tbody></table>
+        <table><thead><tr><th>Art</th><th class="num">Anzahl</th><th class="num">Betrag</th></tr></thead><tbody id="ausgaben-tabelle"></tbody><tfoot id="ausgaben-summe"></tfoot></table>
       </div>
     </div>
 
@@ -742,7 +762,7 @@ td.text { white-space: normal; text-align: left; min-width: 180px; }
   const ZAHLART_NAME = { bar: "bar", karte: "Karte", rechnung: "Rechnung", "überweisung": "Überweisung" };
 
   /* ---------- Ablaufprotokoll (nur Abläufe, keine gesprochenen Inhalte) ---------- */
-  const FASSUNG = "App 30.11. 14:57";
+  const FASSUNG = "App 30.11. 16:13";
   const D = {
     id: "d-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), fassung: FASSUNG, start: new Date().toISOString(),
     ua: navigator.userAgent, vollbild: !!navigator.standalone || (window.matchMedia && matchMedia("(display-mode: standalone)").matches),
@@ -779,6 +799,7 @@ td.text { white-space: normal; text-align: left; min-width: 180px; }
   const euroK = new Intl.NumberFormat("de-AT", { style: "currency", currency: "EUR", maximumFractionDigits: 0 });
   const zahlF = new Intl.NumberFormat("de-AT", { maximumFractionDigits: 1 });
   const zahl2 = new Intl.NumberFormat("de-AT", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const zahl3 = new Intl.NumberFormat("de-AT", { minimumFractionDigits: 3, maximumFractionDigits: 3 });
   function euro(x, rund) { return x == null || !isFinite(x) ? "–" : (rund ? euroK : euroF).format(x); }
   function km(x) { return x == null || !isFinite(x) ? "–" : zahlF.format(x); }
   function n(x) { if (x == null || x === "") return null; const v = typeof x === "number" ? x : zahlAus(String(x)); return isFinite(v) ? v : null; }
@@ -855,7 +876,7 @@ td.text { white-space: normal; text-align: left; min-width: 180px; }
   function tankbuch(tage, vorher) {
     const stopps = [];
     for (const t of [...(vorher || []), ...tage]) for (const e of t.eintraege || [])
-      if (e.typ === "ausgabe" && e.kategorie === "Tanken") stopps.push({ datum: t.datum, monat: t.monat, zeit: e.zeit, km_stand: n(e.km_stand), liter: n(e.liter), betrag: n(e.betrag), zahlart: e.zahlart });
+      if (e.typ === "ausgabe" && e.kategorie === "Tanken") stopps.push({ datum: t.datum, monat: t.monat || t.datum.slice(0, 7), zeit: e.zeit, km_stand: n(e.km_stand), liter: n(e.liter), betrag: n(e.betrag), zahlart: e.zahlart });
     stopps.sort((a, b) => (a.datum + a.zeit).localeCompare(b.datum + b.zeit));
     let letzter = null;
     for (const s of stopps) {
@@ -865,6 +886,45 @@ td.text { white-space: normal; text-align: left; min-width: 180px; }
       if (s.km_stand != null) letzter = s.km_stand;
     }
     return stopps;
+  }
+  // Kilometer zwischen den Schichten (30.11.): km-Stand beim Feierabend gegen den Beginn des nächsten Arbeitstags.
+  // art: luecke (dazwischen gefahren), gleich, widerspruch (Beginn kleiner), gross (über KM_GROSS – meist ein Hörfehler),
+  //      fehlt (ein Stand fehlt), tag (Ende kleiner als Beginn am selben Tag). Nur „luecke“ zählt als privat/nicht eingetragen.
+  const KM_GROSS = 1000;
+  function istArbeitstag(t) { return !!(t && (t.beginn || t.ende || (t.eintraege || []).some((e) => e.typ === "fahrt"))); }
+  function kmLuecken(tage, vorher) {
+    const alle = [...(vorher || []), ...tage].filter(istArbeitstag).sort((a, b) => a.datum.localeCompare(b.datum));
+    const liste = [];
+    alle.forEach((b, i) => {
+      const bb = n(b.beginn?.km), be = n(b.ende?.km), monat = b.datum.slice(0, 7);
+      if (i) {
+        const a = alle[i - 1], ende = n(a.ende?.km);
+        const s = { von: a.datum, bis: b.datum, monat, ende, beginn: bb, km: null, art: "fehlt" };
+        if (ende != null && bb != null) { s.km = bb - ende; s.art = s.km < 0 ? "widerspruch" : s.km === 0 ? "gleich" : s.km > KM_GROSS ? "gross" : "luecke"; }
+        liste.push(s);
+      }
+      if (bb != null && be != null && be < bb) liste.push({ von: b.datum, bis: b.datum, monat, ende: be, beginn: bb, km: null, art: "tag" });
+    });
+    return liste;
+  }
+  // Kilometer und Tanken eines Monats zusammengefasst (für Monatsansicht und Excel)
+  function kmMonat(tage, vorher, monat) {
+    const z = monatsZahlen(tage, vorher);
+    const l = kmLuecken(tage, vorher).filter((s) => s.monat === monat);
+    const zwischen = l.filter((s) => s.art === "luecke").reduce((a, s) => a + s.km, 0);
+    const offen = l.filter((s) => s.art === "fehlt").length, falsch = l.filter((s) => ["widerspruch", "gross", "tag"].includes(s.art)).length;
+    const tank = tankbuch(tage, vorher).filter((s) => s.monat === monat);
+    const paar = tank.filter((s) => s.seit && s.betrag != null);
+    const kmP = paar.reduce((a, s) => a + s.seit, 0);
+    return {
+      luecken: l, zwischen, offen, falsch,
+      anteil: z.km > 0 ? z.km / (z.km + zwischen) : null,
+      tank, liter: tank.reduce((a, s) => a + (s.liter || 0), 0), tankEuro: tank.reduce((a, s) => a + (s.betrag || 0), 0),
+      literpreis: (() => { const m = tank.filter((s) => s.liter && s.betrag); const lt = m.reduce((a, s) => a + s.liter, 0); return lt ? m.reduce((a, s) => a + s.betrag, 0) / lt : null; })(),
+      treibstoff100: kmP > 0 ? (paar.reduce((a, s) => a + s.betrag, 0) / kmP) * 100 : null,
+      ohneKm: tank.filter((s) => s.km_stand == null).length,
+      kostenKm: z.km > 0 ? z.ausgaben / z.km : null,
+    };
   }
 
   /* ---------- Welcher Tag ist dran ---------- */
@@ -1610,7 +1670,7 @@ Regeln:
   }
 
   /* ---------- Darstellung: Monat ---------- */
-  function monatsZahlen(tage) {
+  function monatsZahlen(tage, vorher) {
     const z = { umsatz: 0, tage: 0, km: 0, arbeit: 0, fahrten: 0, ausgaben: 0, trinkgeld: 0, leer: 0, kmUmsatz: 0, zeitUmsatz: 0, vorfaelle: 0, bar: 0, unbar: 0, besetzt: 0 };
     for (const t of tage) {
       const k = kennzahlen(t, false);
@@ -1623,7 +1683,8 @@ Regeln:
     z.ergebnis = z.umsatz + z.trinkgeld - z.ausgaben;
     z.eurKm = z.km > 0 ? z.kmUmsatz / z.km : null;
     z.eurStd = z.arbeit > 0 ? z.zeitUmsatz / (z.arbeit / 60) : null;
-    const tb = tankbuch(tage).filter((s) => s.seit && s.liter);
+    const m = tage[0]?.monat || tage[0]?.datum?.slice(0, 7);
+    const tb = tankbuch(tage, vorher).filter((s) => s.seit && s.liter && (!m || s.monat === m));
     const kmT = tb.reduce((a, s) => a + s.seit, 0), lT = tb.reduce((a, s) => a + s.liter, 0);
     z.verbrauch = kmT > 0 ? (lT / kmT) * 100 : null;
     return z;
@@ -1647,7 +1708,7 @@ Regeln:
     setze("monat-unter", m === S.heute.slice(0, 7) ? "laufender Monat" : "");
     $("#monat-vor").disabled = m >= S.heute.slice(0, 7);
     const tage = [...S.monatTage].sort((a, b) => a.datum.localeCompare(b.datum));
-    const z = monatsZahlen(tage);
+    const z = monatsZahlen(tage, S.monatVorher);
     const leer = !tage.length;
     const w = (x) => (leer ? "–" : x);
     setze("mm-umsatz", w(euro(z.umsatz, true)));
@@ -1674,9 +1735,46 @@ Regeln:
     }).join("");
     $("#monat-summe").innerHTML = leer ? "" : '<tr><td>Summe</td><td class="num">' + hm(z.arbeit) + '</td><td class="num">' + km(z.km) + '</td><td class="num">' + z.fahrten + '</td><td class="num">' + euro(z.umsatz) + '</td><td class="num">' + (z.eurKm != null ? zahl2.format(z.eurKm) : "–") + "</td></tr>";
 
+    const kz = kmMonat(tage, S.monatVorher, m);
+    const mehr = (zahl, eins, viele) => zahl + " " + (zahl === 1 ? eins : viele);
+
+    // Kilometer zwischen den Schichten
+    $("#kmluecken-abschnitt").hidden = !kz.luecken.length;
+    if (kz.luecken.length) {
+      const satz = [];
+      if (z.km > 0 || kz.zwischen) satz.push("Im Dienst " + km(z.km) + " km, dazwischen " + km(kz.zwischen) + " km (privat oder nicht eingetragen)" + (kz.anteil != null ? " – " + Math.round(kz.anteil * 100) + " % im Dienst" : "") + ".");
+      if (kz.offen) satz.push(mehr(kz.offen, "Abstand ist", "Abstände sind") + " nicht prüfbar, weil ein km-Stand fehlt.");
+      if (kz.falsch) satz.push(mehr(kz.falsch, "km-Stand passt", "km-Stände passen") + " nicht zusammen – bitte prüfen (Zeile antippen).");
+      setze("kmluecken-text", satz.join(" "));
+      // Zwei Spalten, damit es am Handy ohne Seitwärtsschieben passt: Zeitraum mit km-Ständen darunter, rechts das Ergebnis
+      $("#kmluecken-tabelle").innerHTML = kz.luecken.map((s) => {
+        const tag = s.art === "tag";
+        const zeit = tag ? datumKurz(s.von) + ", selber Tag" : datumKurz(s.von) + " → " + datumKurz(s.bis);
+        const stand = tag ? "Beginn " + km(s.beginn) + ", Ende " + km(s.ende) : (s.ende != null ? km(s.ende) : "?") + " → " + (s.beginn != null ? km(s.beginn) : "?");
+        const wert = s.art === "luecke" ? km(s.km) + " km" : s.art === "gleich" ? "0 km" : s.art === "fehlt" ? "km fehlt" : tag ? "prüfen" : km(s.km) + " · prüfen";
+        const warn = s.art !== "luecke" && s.art !== "gleich";
+        const ziel = s.art === "fehlt" && s.ende == null ? s.von : s.bis;
+        return '<tr data-tag="' + esc(ziel) + '"' + (warn ? ' class="warn"' : "") + "><td>" + esc(zeit) + '<small class="unter num">' + stand + '</small></td><td class="num">' + wert + "</td></tr>";
+      }).join("");
+    }
+
+    // Tankbuch
+    $("#tank-abschnitt").hidden = !kz.tank.length;
+    if (kz.tank.length) {
+      const satz = [mehr(kz.tank.length, "Mal", "Mal") + " getankt" + (kz.liter ? ", " + zahlF.format(kz.liter) + " l" : "") + " für " + euro(kz.tankEuro) + (kz.literpreis ? " (Schnitt " + zahl3.format(kz.literpreis) + "\u00a0€/l)" : "") + "."];
+      if (z.verbrauch != null) satz.push("Verbrauch " + zahlF.format(z.verbrauch) + " l/100 km" + (kz.treibstoff100 != null ? ", Treibstoff " + euro(kz.treibstoff100) + " je 100 km" : "") + ".");
+      if (kz.ohneKm) satz.push((kz.ohneKm === 1 ? "Bei einer Tankung fehlt" : "Bei " + kz.ohneKm + " Tankungen fehlt") + " der km-Stand – dort lässt sich kein Verbrauch rechnen. Beim Tanken den km-Stand mitsagen.");
+      else if (z.verbrauch == null) satz.push("Der Verbrauch ergibt sich ab der zweiten Tankung mit km-Stand.");
+      setze("tank-text", satz.join(" "));
+      $("#tank-tabelle").innerHTML = kz.tank.map((s) => '<tr data-tag="' + esc(s.datum) + '"><td>' + esc(s.datum.slice(8).replace(/^0/, "") + "." + s.datum.slice(5, 7).replace(/^0/, "") + ".") + '</td><td class="num">' + (s.liter != null ? zahl2.format(s.liter) : "–") + '</td><td class="num">' + euro(s.betrag) + '</td><td class="num">' + (s.literpreis ? zahl3.format(s.literpreis) : "–") + '</td><td class="num">' + (s.seit ? km(s.seit) : s.km_stand == null ? "?" : "–") + '</td><td class="num">' + (s.verbrauch != null ? zahlF.format(s.verbrauch) : "–") + "</td></tr>").join("");
+    }
+
     const aus = ausgabenNachArt(tage);
     $("#ausgaben-abschnitt").hidden = !aus.length;
     $("#ausgaben-tabelle").innerHTML = aus.map(([k, x]) => '<tr><td>' + esc(k) + '</td><td class="num">' + x.anzahl + '</td><td class="num">' + euro(x.betrag) + "</td></tr>").join("");
+    $("#ausgaben-summe").innerHTML = aus.length > 1 ? '<tr><td>Summe</td><td class="num">' + aus.reduce((a, [, x]) => a + x.anzahl, 0) + '</td><td class="num">' + euro(z.ausgaben) + "</td></tr>" : "";
+    $("#ausgaben-text").hidden = kz.kostenKm == null;
+    setze("ausgaben-text", kz.kostenKm != null ? "Je km im Dienst: Umsatz " + (z.eurKm != null ? zahl2.format(z.eurKm) : "–") + "\u00a0€, Kosten " + zahl2.format(kz.kostenKm) + "\u00a0€." : "");
     const vf = vorfaelle(tage);
     $("#vorfaelle-abschnitt").hidden = !vf.length;
     $("#vorfaelle-tabelle").innerHTML = vf.map((e) => '<tr data-tag="' + esc(e.datum) + '"><td>' + esc(datumKurz(e.datum)) + '</td><td>' + esc(e.kategorie || "") + '</td><td class="text">' + esc(e.text || "") + "</td></tr>").join("");
@@ -1759,17 +1857,18 @@ Regeln:
       let vorher = [], termine = [];
       try { vorher = (await S.db.collection("tage").where("monat", "==", plusMonate(S.monat, -1)).get()).docs.map((d) => d.data()); } catch {}
       try { termine = (await S.db.collection("termine").where("datum", ">=", S.monat + "-01").where("datum", "<", plusMonate(S.monat, 1) + "-01").get()).docs.map((d) => d.data()).filter((x) => !x.geloescht); } catch {}
-      const z = monatsZahlen(tage);
+      const z = monatsZahlen(tage, vorher);
+      const kz = kmMonat(tage, vorher, S.monat);
       const aus = ausgabenNachArt(tage);
       const wb = X.utils.book_new();
       const r2 = (x) => (x == null || !isFinite(x) ? null : Math.round(x * 100) / 100);
 
       // 1. Monat: eine Zeile zum Übernehmen, darunter Ausgaben nach Art und die Zusammenfassung
-      const mKopf = ["Monat", "Arbeitstage", "Stunden", "km gesamt", "Besetzt-km", "Leer-km", "Fahrten", "Umsatz €", "bar €", "Karte/Rechnung €", "Trinkgeld €", "Ausgaben €", "Einnahmen − Ausgaben €", "€ je km", "€ je Stunde", "Verbrauch l/100 km", "Vorkommnisse"];
-      const mZeile = [monatName(S.monat), z.tage, r2(z.arbeit / 60), z.km, r2(z.besetzt), r2(z.leer), z.fahrten, r2(z.umsatz), r2(z.bar), r2(z.unbar), r2(z.trinkgeld), r2(z.ausgaben), r2(z.ergebnis), r2(z.eurKm), r2(z.eurStd), z.verbrauch != null ? Math.round(z.verbrauch * 10) / 10 : null, z.vorfaelle];
+      const mKopf = ["Monat", "Arbeitstage", "Stunden", "km gesamt", "Besetzt-km", "Leer-km", "Fahrten", "Umsatz €", "bar €", "Karte/Rechnung €", "Trinkgeld €", "Ausgaben €", "Einnahmen − Ausgaben €", "€ je km", "€ je Stunde", "Verbrauch l/100 km", "Vorkommnisse", "km zwischen Schichten", "Anteil im Dienst %", "Treibstoff € je 100 km", "Kosten € je km"];
+      const mZeile = [monatName(S.monat), z.tage, r2(z.arbeit / 60), z.km, r2(z.besetzt), r2(z.leer), z.fahrten, r2(z.umsatz), r2(z.bar), r2(z.unbar), r2(z.trinkgeld), r2(z.ausgaben), r2(z.ergebnis), r2(z.eurKm), r2(z.eurStd), z.verbrauch != null ? Math.round(z.verbrauch * 10) / 10 : null, z.vorfaelle, kz.zwischen || (kz.luecken.length ? 0 : null), kz.anteil != null ? Math.round(kz.anteil * 1000) / 10 : null, r2(kz.treibstoff100), r2(kz.kostenKm)];
       const rest = [["Ausgaben nach Art", "Anzahl", "Betrag €"], ...aus.map(([k, x]) => [k, x.anzahl, r2(x.betrag)])];
       if (S.monatAuswertung?.text) { rest.push([], ["Zusammenfassung von Claude"]); for (const l of S.monatAuswertung.text.split(/\n+/)) rest.push([l]); }
-      const ws1 = blatt(X, mKopf, [mZeile], { 2: "zahl2", 3: "km", 4: "km", 5: "km", 7: "euro", 8: "euro", 9: "euro", 10: "euro", 11: "euro", 12: "euro", 13: "zahl2", 14: "euro", 15: "zahl1" }, [24, 12, 10, 11, 11, 10, 9, 12, 11, 15, 12, 12, 20, 9, 12, 16, 13]);
+      const ws1 = blatt(X, mKopf, [mZeile], { 2: "zahl2", 3: "km", 4: "km", 5: "km", 7: "euro", 8: "euro", 9: "euro", 10: "euro", 11: "euro", 12: "euro", 13: "zahl2", 14: "euro", 15: "zahl1", 17: "km", 18: "zahl1", 19: "euro", 20: "zahl2" }, [24, 12, 10, 11, 11, 10, 9, 12, 11, 15, 12, 12, 20, 9, 12, 16, 13, 20, 17, 20, 14]);
       delete ws1["!autofilter"];
       X.utils.sheet_add_aoa(ws1, rest, { origin: { r: 3, c: 0 } });
       for (let i = 0; i < aus.length; i++) { const c = ws1[X.utils.encode_cell({ r: 4 + i, c: 2 })]; if (c && c.t === "n") c.z = FMT.euro; }
@@ -1796,6 +1895,10 @@ Regeln:
       // 5. Tankbuch (mit dem letzten Tanken des Vormonats als Ausgangspunkt)
       const tank = tankbuch(tage, vorher).filter((s) => s.monat === S.monat);
       X.utils.book_append_sheet(wb, blatt(X, ["Datum", "Uhrzeit", "km-Stand", "Liter", "Betrag €", "€ je Liter", "km seit letztem Tanken", "Verbrauch l/100 km", "Zahlart"], tank.map((s) => [excelDatum(s.datum), excelZeit(s.zeit), s.km_stand, s.liter, s.betrag, r2(s.literpreis), s.seit, s.verbrauch != null ? Math.round(s.verbrauch * 10) / 10 : null, ZAHLART_NAME[s.zahlart] || ""]), { 0: "datum", 1: "zeit", 2: "km", 3: "zahl2", 4: "euro", 5: '0.000 "€"', 6: "km", 7: "zahl1" }, [11, 8, 11, 8, 11, 11, 22, 18, 11]), "Tankbuch");
+
+      // 5b. Kilometer zwischen den Schichten (30.11.)
+      const KM_ART = { luecke: "dazwischen gefahren", gleich: "nahtlos", widerspruch: "Beginn kleiner als Feierabend – prüfen", gross: "über 1.000 km – km-Stand prüfen", fehlt: "km-Stand fehlt", tag: "Ende kleiner als Beginn – prüfen" };
+      X.utils.book_append_sheet(wb, blatt(X, ["Feierabend am", "km-Stand Feierabend", "Beginn am", "km-Stand Beginn", "km dazwischen", "Hinweis"], kz.luecken.map((s) => s.art === "tag" ? [excelDatum(s.von), s.ende, excelDatum(s.bis), s.beginn, null, KM_ART.tag] : [excelDatum(s.von), s.ende, excelDatum(s.bis), s.beginn, s.km, KM_ART[s.art]]), { 0: "datum", 1: "km", 2: "datum", 3: "km", 4: "km" }, [13, 18, 11, 15, 14, 38]), "Kilometer");
 
       // 6. Vorkommnisse und Notizen
       const vZeilen = [];
@@ -1839,6 +1942,14 @@ Regeln:
     if (k.eurKm != null) teile.push(zahl2.format(k.eurKm) + " € je km");
     if (teile.length) z.push(teile.join(", ") + ".");
     if (k.ausgaben) z.push("Ausgaben " + euro(k.ausgaben) + ", bleiben " + euro(k.umsatz + k.trinkgeld - k.ausgaben) + ".");
+    // km-Stand gegen den letzten Feierabend und in sich (30.11.)
+    const vorTag = (vorher || []).filter((x) => x.datum < t.datum && istArbeitstag(x)).sort((a, b) => a.datum.localeCompare(b.datum)).pop();
+    for (const s of kmLuecken([t], vorTag ? [vorTag] : []).filter((x) => x.bis === t.datum)) {
+      if (s.art === "luecke") z.push("Seit dem Feierabend am " + datumKurz(s.von) + " " + km(s.km) + " km dazwischen (privat oder nicht eingetragen).");
+      else if (s.art === "widerspruch") z.push("km-Stand bei Beginn (" + km(s.beginn) + ") ist kleiner als beim Feierabend am " + datumKurz(s.von) + " (" + km(s.ende) + ") – bitte prüfen.");
+      else if (s.art === "gross") z.push("Seit dem Feierabend am " + datumKurz(s.von) + " wären es " + km(s.km) + " km – stimmt der km-Stand bei Beginn (" + km(s.beginn) + ")?");
+      else if (s.art === "tag") z.push("km-Stand bei Ende (" + km(s.ende) + ") ist kleiner als bei Beginn (" + km(s.beginn) + ") – bitte prüfen.");
+    }
     const mit = (vorher || []).map((x) => kennzahlen(x, false)).filter((x) => x.fahrten > 0);
     if (mit.length >= 3 && k.fahrten) {
       const schnitt = mit.reduce((a, x) => a + x.umsatz, 0) / mit.length, d = k.umsatz - schnitt;
@@ -1902,7 +2013,7 @@ Nichts erfinden. Keine Aussagen über Tarife, Steuern oder Recht. Wenn kaum Date
 `Du hilfst einem selbstständigen Taxifahrer in Gmunden (Salzkammergut, Ein-Mann-Betrieb) bei seinem Tagebuch.
 
 Monat ${monatName(S.monat)}, je Tag: ${JSON.stringify(tage)}
-Monatssummen: ${JSON.stringify(monatsZahlen(S.monatTage))}
+Monatssummen: ${JSON.stringify(monatsZahlen(S.monatTage, S.monatVorher))}
 Ausgaben nach Art: ${JSON.stringify(ausgabenNachArt(S.monatTage))}
 Besondere Vorkommnisse: ${JSON.stringify(vf)}
 
@@ -1954,7 +2065,9 @@ Nichts erfinden. Keine Aussagen über Tarife, Steuern oder Recht.`;
   }
   function aboMonat(m) {
     S.subMonat?.(); S.subMonatAusw?.();
-    S.monatGeladen = false; S.monatTage = []; S.monatAuswertung = null;
+    S.monatGeladen = false; S.monatTage = []; S.monatAuswertung = null; S.monatVorher = [];
+    // Vormonat einmal holen: letzter Feierabend und letzte Tankung als Ausgangspunkt (30.11.)
+    S.db.collection("tage").where("monat", "==", plusMonate(m, -1)).get().then((q) => { if (m !== S.monat) return; S.monatVorher = q.docs.map((d) => d.data()); zeigeMonat(); }).catch(() => {});
     S.subMonat = S.db.collection("tage").where("monat", "==", m).onSnapshot((snap) => {
       if (m !== S.monat) return;
       S.monatTage = snap.docs.map((d) => d.data());
