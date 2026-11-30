@@ -13,7 +13,7 @@
 (() => {
   "use strict";
   // Immer die neueste Fassung: GitHub Pages lässt die Seite bis zu 10 min im Zwischenspeicher (25.11.).
-  const BAU = "f419e1e0fa";
+  const BAU = "f04ce43b59";
   function neuesteFassung() {
     try {
       fetch("version.json?t=" + Date.now(), { cache: "no-store" }).then((r) => r.json()).then((j) => {
@@ -676,7 +676,7 @@ td.text { white-space: normal; text-align: left; min-width: 180px; }
   const ZAHLART_NAME = { bar: "bar", karte: "Karte", rechnung: "Rechnung", "überweisung": "Überweisung" };
 
   /* ---------- Ablaufprotokoll (nur Abläufe, keine gesprochenen Inhalte) ---------- */
-  const FASSUNG = "App 25.11. 10:14";
+  const FASSUNG = "App 30.11. 07:28";
   const D = {
     id: "d-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), fassung: FASSUNG, start: new Date().toISOString(),
     ua: navigator.userAgent, vollbild: !!navigator.standalone || (window.matchMedia && matchMedia("(display-mode: standalone)").matches),
@@ -1838,6 +1838,7 @@ Nichts erfinden. Keine Aussagen über Tarife, Steuern oder Recht.`;
   let hinweisTimer = null;
   window.__hinweisTastatur = $("#mic-hinweis").innerHTML;
   window.__mikrofonGesperrt = (grund) => {
+    if (S.autoVersuch) { S.autoVersuch = false; return; } // nur der Versuch beim Öffnen: still bleiben, Tippen geht weiter
     S.dict = null; zeigeZustand(); // ab jetzt öffnet „Sprechen“ die Tastatur mit ihrem Mikrofon
     const h = $("#mic-hinweis");
     h.innerHTML = "<b>Safaris Spracherkennung ging hier nicht.</b> Nochmal „Sprechen“ antippen: dann über das <b>Mikrofon der Tastatur</b> sprechen und „Senden“." +
@@ -1970,9 +1971,16 @@ Nichts erfinden. Keine Aussagen über Tarife, Steuern oder Recht.`;
     if (!d) return;
     S.dict = d;
     const mic = $("#mic"), feld = $("#eingabe");
+    const vonSelbst = () => {
+      if (S.dict !== d || d.active() || S.beschaeftigt || feld.value.trim() || document.visibilityState !== "visible") return;
+      S.autoVersuch = true;
+      d.start().catch(() => {});
+    };
+    setTimeout(vonSelbst, 700);
+    document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") setTimeout(vonSelbst, 500); });
     $("#schritte").innerHTML = "<li><b>1</b>„Sprechen“ antippen</li><li><b>2</b>reden</li><li><b>3</b>prüfen, dann „Eintragen“</li>";
     d.onPartial(({ text }) => {
-      feld.value = (S.festText ? S.festText + " " : "") + (text || "");
+      feld.value = text ? (S.festText ? S.festText + " " : "") + text : (S.festText || "");
       const t = (text || "").trim();
       if (!S.endeWort && d.active() && /[\s,.]ende[.!]?$/i.test(t) && !/\b(schicht|dienst|tag|tages|arbeit|arbeits)\s+ende[.!]?$/i.test(t)) {
         S.endeWort = true;
@@ -1984,10 +1992,11 @@ Nichts erfinden. Keine Aussagen über Tarife, Steuern oder Recht.`;
       const an = state !== "idle";
       mic.setAttribute("aria-pressed", String(an));
       $("#mic-text").textContent = state === "listening" ? "Fertig" : state === "idle" ? "Sprechen" : "…";
-      if (state === "listening") $("#mic-hinweis").hidden = true;
+      if (state === "listening") { $("#mic-hinweis").hidden = true; S.autoVersuch = false; }
       if (state === "starting") S.festText = $("#eingabe").value.trim();
       if (!an && reason) protokoll("diktat-ende", { grund: reason });
       if (!an && (reason === "not_granted" || reason === "unavailable" || reason === "upstream_error")) window.__mikrofonGesperrt(reason);
+      if (!an) S.autoVersuch = false;
     });
   });
 })();
