@@ -13,7 +13,7 @@
 (() => {
   "use strict";
   // Immer die neueste Fassung: GitHub Pages lässt die Seite bis zu 10 min im Zwischenspeicher (25.11.).
-  const BAU = "60cc9429b6";
+  const BAU = "08abb43475";
   function neuesteFassung() {
     try {
       fetch("version.json?t=" + Date.now(), { cache: "no-store" }).then((r) => r.json()).then((j) => {
@@ -762,7 +762,7 @@ td small.unter { display: block; font-size: 13px; color: var(--muted); font-weig
   const ZAHLART_NAME = { bar: "bar", karte: "Karte", rechnung: "Rechnung", "überweisung": "Überweisung" };
 
   /* ---------- Ablaufprotokoll (nur Abläufe, keine gesprochenen Inhalte) ---------- */
-  const FASSUNG = "App 30.11. 16:13";
+  const FASSUNG = "App 30.11. 18:40";
   const D = {
     id: "d-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), fassung: FASSUNG, start: new Date().toISOString(),
     ua: navigator.userAgent, vollbild: !!navigator.standalone || (window.matchMedia && matchMedia("(display-mode: standalone)").matches),
@@ -1743,6 +1743,9 @@ Regeln:
     if (kz.luecken.length) {
       const satz = [];
       if (z.km > 0 || kz.zwischen) satz.push("Im Dienst " + km(z.km) + " km, dazwischen " + km(kz.zwischen) + " km (privat oder nicht eingetragen)" + (kz.anteil != null ? " – " + Math.round(kz.anteil * 100) + " % im Dienst" : "") + ".");
+      // 80-%-Grenze für Vorsteuer, NoVA und Versicherungssteuer (Richtwert; Privatfahrten während der Schicht sieht das Tagebuch nicht)
+      if (kz.anteil != null && kz.anteil < 0.8) satz.push("Unter 80 % im Dienst: Vorsteuer, NoVA- und Versicherungssteuer-Befreiung verlangen mindestens bzw. mehr als 80 % Taxi-Nutzung – mit der Steuerberaterin reden.");
+      else if (kz.anteil != null) satz.push("Richtwert für Vorsteuer, NoVA und Versicherungssteuer: mehr als 80 %.");
       if (kz.offen) satz.push(mehr(kz.offen, "Abstand ist", "Abstände sind") + " nicht prüfbar, weil ein km-Stand fehlt.");
       if (kz.falsch) satz.push(mehr(kz.falsch, "km-Stand passt", "km-Stände passen") + " nicht zusammen – bitte prüfen (Zeile antippen).");
       setze("kmluecken-text", satz.join(" "));
