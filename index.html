@@ -13,7 +13,7 @@
 (() => {
   "use strict";
   // Immer die neueste Fassung: GitHub Pages lässt die Seite bis zu 10 min im Zwischenspeicher (25.11.).
-  const BAU = "164852bbb0";
+  const BAU = "5058021e06";
   function neuesteFassung() {
     try {
       fetch("version.json?t=" + Date.now(), { cache: "no-store" }).then((r) => r.json()).then((j) => {
@@ -185,11 +185,14 @@
   async function holen() {
     const offen = new Set(schlange().map((x) => x.sammlung + "/" + x.id)); // eigene, noch nicht gesendete Änderung gewinnt
     let neu = false;
+    // Aufräumen: Google lieferte bis 30.11. Tage unter einer Datums-Kennung wie „Mon Nov 30 2026 …“
+    for (const [i] of alle("tage")) if (!/^\d{4}-\d{2}-\d{2}$/.test(i)) { localStorage.removeItem(schluessel("tage", i)); neu = true; }
     for (const [coll, where] of [["tage", [["datum", ">=", isoTag(-400)]]], ["termine", [["datum", ">=", isoTag(-60)]]], ["monate", []]]) {
       const j = await ruf({ aktion: "query", sammlung: coll, where });
       for (const x of j.docs || []) {
         const fern = x.daten;
         if (!fern || offen.has(coll + "/" + x.id)) continue;
+        if (coll === "tage" && !/^\d{4}-\d{2}-\d{2}$/.test(String(x.id))) continue;
         const lokal = lese(coll, x.id);
         if (lokal && JSON.stringify(lokal) === JSON.stringify(fern)) continue;
         if (lokal && String(lokal.geaendert || "") > String(fern.geaendert || "")) continue; // hier neuer: geht mit dem nächsten Senden hinaus
@@ -730,7 +733,7 @@ td.text { white-space: normal; text-align: left; min-width: 180px; }
   const ZAHLART_NAME = { bar: "bar", karte: "Karte", rechnung: "Rechnung", "überweisung": "Überweisung" };
 
   /* ---------- Ablaufprotokoll (nur Abläufe, keine gesprochenen Inhalte) ---------- */
-  const FASSUNG = "App 30.11. 07:54";
+  const FASSUNG = "App 30.11. 08:34";
   const D = {
     id: "d-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), fassung: FASSUNG, start: new Date().toISOString(),
     ua: navigator.userAgent, vollbild: !!navigator.standalone || (window.matchMedia && matchMedia("(display-mode: standalone)").matches),
@@ -900,7 +903,7 @@ td.text { white-space: normal; text-align: left; min-width: 180px; }
     if (m) { const h = +m[1], mi = +(m[2] || 0); if (h < 24 && mi < 60) zeit = String(h).padStart(2, "0") + ":" + String(mi).padStart(2, "0"); }
     const standM = t.match(/(?:km[-\s]?stand|kilometerstand|tachostand|tacho|stand)\D{0,8}(\d{1,3}(?:[.\s]\d{3})+|\d{3,7})/);
     const kmM = t.match(/(\d+(?:[.,]\d+)?)\s*(?:km|kilometer)\b/);
-    const preisM = t.match(/(\d+(?:[.,]\d{1,2})?)\s*(?:€|euro|eur)\b/);
+    const preisM = t.match(/(\d+(?:[.,]\d{1,2})?)\s*(?:€|euro|eur)(?![a-zäöüß])/); // nach „€“ gibt es keine Wortgrenze (30.11.)
     const tgM = t.match(/(\d+(?:[.,]\d{1,2})?)\s*(?:€|euro)?\s*trinkgeld|trinkgeld\D{0,6}(\d+(?:[.,]\d{1,2})?)/);
     const literM = t.match(/(\d+(?:[.,]\d+)?)\s*(?:l|liter)\b/);
     const zahlart = /\bbar\b|cash|bargeld/.test(t) ? "bar" : /karte|bankomat|kontaktlos|apple ?pay|google ?pay|kredit/.test(t) ? "karte" : /überweis/.test(t) ? "überweisung" : /rechnung/.test(t) ? "rechnung" : null;
@@ -933,8 +936,8 @@ td.text { white-space: normal; text-align: left; min-width: 180px; }
       const kat = /unfall|schaden|kratzer|delle/.test(t) ? "Unfall/Schaden" : /polizei|kontrolle/.test(t) ? "Polizei/Kontrolle" : /fundsache|liegen ?gelassen|vergessen/.test(t) ? "Fundsache" : /panne/.test(t) ? "Panne" : /beschwerde/.test(t) ? "Beschwerde" : "Sonstiges";
       e = { typ: "vorkommnis", zeit: z, kategorie: kat, text: text.replace(/^vorkommnis[:,\s]*/i, "").trim(), km_stand: standM ? zahlAus(standM[1]) : null };
     }
-    else if (/tank|diesel|benzin|service|werkstatt|ölwechsel|pickerl|inspektion|reparatur|reifen|wasch|staubsaug|zubehör|gekauft|einkauf|park|maut|vignette|versicherung|telefon|handyrechnung|büro|ausgabe|kosten/.test(t)) {
-      const kat = /tank|diesel|benzin/.test(t) ? "Tanken" : /service|werkstatt|ölwechsel|pickerl|inspektion|reparatur/.test(t) ? "Service/Werkstatt" : /reifen/.test(t) ? "Reifen" : /wasch|staubsaug/.test(t) ? "Pflege/Waschen" : /zubehör|gekauft|einkauf/.test(t) ? "Zubehör" : /park/.test(t) ? "Parken" : /maut|vignette/.test(t) ? "Maut/Vignette" : /versicherung/.test(t) ? "Versicherung" : /telefon|handyrechnung/.test(t) ? "Telefon" : /büro/.test(t) ? "Büro" : "Sonstiges";
+    else if (/tank|diesel|benzin|service|werkstatt|ölwechsel|pickerl|inspektion|reparatur|reifen|wasch|staubsaug|zubehör|gekauft|einkauf|bestellt|park|maut|vignette|versicherung|telefon|handyrechnung|büro|ausgabe|kosten/.test(t)) {
+      const kat = /tank|diesel|benzin/.test(t) ? "Tanken" : /service|werkstatt|ölwechsel|pickerl|inspektion|reparatur/.test(t) ? "Service/Werkstatt" : /reifen/.test(t) ? "Reifen" : /wasch|staubsaug/.test(t) ? "Pflege/Waschen" : /zubehör|gekauft|einkauf|bestellt/.test(t) ? "Zubehör" : /park/.test(t) ? "Parken" : /maut|vignette/.test(t) ? "Maut/Vignette" : /versicherung/.test(t) ? "Versicherung" : /telefon|handyrechnung/.test(t) ? "Telefon" : /büro/.test(t) ? "Büro" : "Sonstiges";
       e = { typ: "ausgabe", zeit: z, kategorie: kat, betrag: preisM ? zahlAus(preisM[1]) : null, liter: literM ? zahlAus(literM[1]) : null, km_stand: standM ? zahlAus(standM[1]) : null, zahlart, was: kat === "Tanken" ? null : text.trim().slice(0, 80) };
     }
     else if (/pause/.test(t)) {
