@@ -13,7 +13,7 @@
 (() => {
   "use strict";
   // Immer die neueste Fassung: GitHub Pages lässt die Seite bis zu 10 min im Zwischenspeicher (25.11.).
-  const BAU = "f04ce43b59";
+  const BAU = "164852bbb0";
   function neuesteFassung() {
     try {
       fetch("version.json?t=" + Date.now(), { cache: "no-store" }).then((r) => r.json()).then((j) => {
@@ -148,10 +148,10 @@
     if (op.aktion !== "beleg" && q.some((x) => x.aktion === op.aktion && x.sammlung === op.sammlung && x.id === op.id && x.n !== inArbeit)) return; // liest beim Senden ohnehin den neuesten Stand
     op.n = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
     q.push(op); schlangeSchreiben(q);
-    setTimeout(abgleich, 800);
+    setTimeout(() => abgleich(), 800);
   }
   let laeuft = false;
-  async function abgleich() {
+  let abgleich = async function () {
     if (!pin || laeuft || navigator.onLine === false) return;
     laeuft = true;
     try {
@@ -178,21 +178,75 @@
       }
     } catch (e) { /* Google nicht erreichbar oder noch nicht freigegeben: bleibt in der Warteschlange */ }
     finally { inArbeit = null; laeuft = false; }
+  };
+  // ---------- Abgleich zurück: was ein anderes Gerät (iPhone ↔ Mac) eingetragen hat ----------
+  const isoTag = (d) => { const t = new Date(Date.now() + d * 864e5); return t.getFullYear() + "-" + String(t.getMonth() + 1).padStart(2, "0") + "-" + String(t.getDate()).padStart(2, "0"); };
+  let zuletzt = null, abgleichFehler = null;
+  async function holen() {
+    const offen = new Set(schlange().map((x) => x.sammlung + "/" + x.id)); // eigene, noch nicht gesendete Änderung gewinnt
+    let neu = false;
+    for (const [coll, where] of [["tage", [["datum", ">=", isoTag(-400)]]], ["termine", [["datum", ">=", isoTag(-60)]]], ["monate", []]]) {
+      const j = await ruf({ aktion: "query", sammlung: coll, where });
+      for (const x of j.docs || []) {
+        const fern = x.daten;
+        if (!fern || offen.has(coll + "/" + x.id)) continue;
+        const lokal = lese(coll, x.id);
+        if (lokal && JSON.stringify(lokal) === JSON.stringify(fern)) continue;
+        if (lokal && String(lokal.geaendert || "") > String(fern.geaendert || "")) continue; // hier neuer: geht mit dem nächsten Senden hinaus
+        legeAb(coll, x.id, fern); neu = true;
+      }
+    }
+    if (neu) anstossen();
   }
+  const abgleichVorher = abgleich;
+  abgleich = async function () {
+    if (!pin || laeuft || navigator.onLine === false) return;
+    await abgleichVorher();
+    if (schlange().length) { abgleichFehler = "wartet"; zustandNeu(); return; } // Senden ging nicht durch
+    laeuft = true;
+    try { await holen(); zuletzt = new Date(); abgleichFehler = null; }
+    catch (e) { abgleichFehler = e && e.code === "pin" ? "PIN falsch" : "wartet"; }
+    finally { laeuft = false; zustandNeu(); }
+  };
+  const zustandNeu = () => { try { window.__zeigeZustand && window.__zeigeZustand(); } catch {} };
   window.__abgleichAn = () => !!pin;
+  window.__abgleichText = () => !pin ? "Abgleich aus (⚙ oben rechts)" : abgleichFehler ? "Abgleich " + abgleichFehler :
+    zuletzt ? "Abgleich " + String(zuletzt.getHours()).padStart(2, "0") + ":" + String(zuletzt.getMinutes()).padStart(2, "0") : "Abgleich an";
   setInterval(() => { if (document.visibilityState === "visible") abgleich(); }, 60000);
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { anstossen(); abgleich(); } });
-  window.addEventListener("online", abgleich);
-  setTimeout(abgleich, 3000);
-  // PIN für die Sicherung: einmal auf die Zustandszeile unten tippen (stört sonst nirgends)
-  document.addEventListener("click", (ev) => {
-    if (!ev.target.closest || !ev.target.closest("#zustand")) return;
-    const p = prompt("PIN für die Sicherung in Google (nur einmal nötig)", pin || "");
+  window.addEventListener("online", () => abgleich());
+  setTimeout(() => abgleich(), 2500);
+
+  // ---------- ⚙ oben rechts: Abgleich mit Google einrichten (PIN einmal je Gerät) ----------
+  async function abgleichEinrichten() {
+    const p = prompt("PIN für den Abgleich (einmal je Gerät).\nDanach zeigen iPhone und Mac dieselben Einträge.", pin || "");
     if (p === null) return;
+    const vorher = pin;
     pin = p.trim() || null;
-    try { pin ? localStorage.setItem("tb-pin", pin) : localStorage.removeItem("tb-pin"); } catch {}
-    if (pin) { const q = schlange(); for (const [i] of alle("tage")) q.push({ aktion: "set", sammlung: "tage", id: i, n: "a" + i }); for (const [i] of alle("termine")) q.push({ aktion: "set", sammlung: "termine", id: i, n: "t" + i }); schlangeSchreiben(q); abgleich(); }
-  });
+    if (!pin) { try { localStorage.removeItem("tb-pin"); } catch {} zustandNeu(); alert("Abgleich ausgeschaltet. Die Einträge bleiben auf diesem Gerät."); return; }
+    let antwort = null;
+    try { await ruf({ aktion: "pruefen" }); antwort = "ok"; } catch (e) { antwort = e && e.code === "pin" ? "pin" : "netz"; }
+    if (antwort === "pin") { pin = vorher; alert("Diese PIN stimmt nicht."); return; }
+    try { localStorage.setItem("tb-pin", pin); } catch {}
+    const q = schlange();
+    for (const [i] of alle("tage")) q.push({ aktion: "set", sammlung: "tage", id: i, n: "a" + i });
+    for (const [i] of alle("termine")) q.push({ aktion: "set", sammlung: "termine", id: i, n: "t" + i });
+    schlangeSchreiben(q);
+    alert(antwort === "ok" ? "Abgleich eingerichtet. iPhone und Mac zeigen jetzt dieselben Einträge."
+      : "PIN gespeichert. Google antwortet noch nicht – sobald die Verbindung steht, gleicht das Tagebuch von selbst ab.");
+    abgleich();
+  }
+  function knopfEinbauen() {
+    const kopf = document.querySelector("header.bar");
+    if (!kopf || document.getElementById("tb-einstellungen")) return;
+    const b = document.createElement("button");
+    b.id = "tb-einstellungen"; b.type = "button"; b.textContent = "⚙"; b.title = "Abgleich einrichten"; b.setAttribute("aria-label", "Abgleich einrichten");
+    b.style.cssText = "margin-left:10px;min-width:40px;min-height:40px;border-radius:999px;border:1px solid var(--line,#3a352c);background:transparent;color:var(--muted,#b8ad98);font:600 20px system-ui;cursor:pointer";
+    b.addEventListener("click", abgleichEinrichten);
+    kopf.appendChild(b);
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", knopfEinbauen); else knopfEinbauen();
+  document.addEventListener("click", (ev) => { if (ev.target.closest && ev.target.closest("#zustand")) abgleichEinrichten(); });
 
   // ---------- Dateien speichern: normaler Download ----------
   const downloads = {
@@ -676,7 +730,7 @@ td.text { white-space: normal; text-align: left; min-width: 180px; }
   const ZAHLART_NAME = { bar: "bar", karte: "Karte", rechnung: "Rechnung", "überweisung": "Überweisung" };
 
   /* ---------- Ablaufprotokoll (nur Abläufe, keine gesprochenen Inhalte) ---------- */
-  const FASSUNG = "App 30.11. 07:28";
+  const FASSUNG = "App 30.11. 07:54";
   const D = {
     id: "d-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), fassung: FASSUNG, start: new Date().toISOString(),
     ua: navigator.userAgent, vollbild: !!navigator.standalone || (window.matchMedia && matchMedia("(display-mode: standalone)").matches),
@@ -1891,8 +1945,9 @@ Nichts erfinden. Keine Aussagen über Tarife, Steuern oder Recht.`;
   }, 30000);
 
   /* ---------- Start ---------- */
+  window.__zeigeZustand = () => zeigeZustand();
   function zeigeZustand() {
-    setze("zustand", "Fassung " + FASSUNG + " · Speicher " + (S.db ? "an" : "aus") + " · Claude " + (S.sample ? "an" : "aus") +
+    setze("zustand", "Fassung " + FASSUNG + " · Speicher " + (S.db ? "an" : "aus") + (window.__abgleichText ? " · " + window.__abgleichText() : "") +
       " · Sprechen über " + (S.dict ? "die Seite" : "die Tastatur") + (D.vollbild ? " · Vollbild" : ""));
   }
   /* ---------- Text vom iPhone-Kurzbefehl: #s-<Base64, „+“→„-a“, „/“→„-b“, ohne „=“> ---------- */
