@@ -13,7 +13,7 @@
 (() => {
   "use strict";
   // Immer die neueste Fassung: GitHub Pages lässt die Seite bis zu 10 min im Zwischenspeicher (25.11.).
-  const BAU = "5058021e06";
+  const BAU = "02d51917ca";
   function neuesteFassung() {
     try {
       fetch("version.json?t=" + Date.now(), { cache: "no-store" }).then((r) => r.json()).then((j) => {
@@ -123,16 +123,25 @@
   function blobZuBase64(blob) {
     return new Promise((ok, nein) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(",")[1]); r.onerror = nein; r.readAsDataURL(blob); });
   }
+  // Safari speichert Blobs in IndexedDB nicht überall: dann als ArrayBuffer, notfalls gleich zu Google (30.11.)
+  const alsBlob = (b) => (!b ? null : b instanceof Blob ? b : b.buf ? new Blob([b.buf], { type: b.type || "image/jpeg" }) : null);
   const assets = {
     async upload(blob) {
       const id = "b" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-      await belegAblage("readwrite", (s) => s.put(blob, id));
-      merke({ aktion: "beleg", id });
-      return { id, url: "", sizeBytes: blob.size, contentType: "image/jpeg" };
+      const fehler = [];
+      try { await belegAblage("readwrite", (s) => s.put(blob, id)); merke({ aktion: "beleg", id }); return { id, url: "", sizeBytes: blob.size, contentType: blob.type || "image/jpeg" }; }
+      catch (e) { fehler.push("Blob: " + ((e && (e.name || e.message)) || e)); }
+      try { const buf = await blob.arrayBuffer(); await belegAblage("readwrite", (s) => s.put({ buf, type: blob.type || "image/jpeg" }, id)); merke({ aktion: "beleg", id }); return { id, url: "", sizeBytes: blob.size, contentType: blob.type || "image/jpeg" }; }
+      catch (e) { fehler.push("Puffer: " + ((e && (e.name || e.message)) || e)); }
+      if (pin) {
+        try { await ruf({ aktion: "beleg_speichern", name: "Beleg " + id + ".jpg", mime: blob.type || "image/jpeg", base64: await blobZuBase64(blob) }); return { id, url: "", sizeBytes: blob.size, contentType: blob.type || "image/jpeg" }; }
+        catch (e) { fehler.push("Google: " + ((e && (e.code || e.message)) || e)); }
+      }
+      const f = new Error("Foto nicht gespeichert – " + fehler.join("; ")); f.code = "beleg_speicher"; throw f;
     },
   };
   window.__belegHolen = async (id) => {
-    const b = await belegAblage("readonly", (s) => s.get(id));
+    const b = alsBlob(await belegAblage("readonly", (s) => s.get(id)));
     if (b) return b;
     const j = await ruf({ aktion: "beleg_holen", id }); // ältere Belege aus Google Drive
     return new Blob([Uint8Array.from(atob(j.base64), (c) => c.charCodeAt(0))], { type: j.mime || "image/jpeg" });
@@ -171,7 +180,7 @@
         } else if (op.aktion === "delete") {
           await ruf({ aktion: "delete", sammlung: op.sammlung, id: op.id });
         } else if (op.aktion === "beleg") {
-          const b = await belegAblage("readonly", (s) => s.get(op.id));
+          const b = alsBlob(await belegAblage("readonly", (s) => s.get(op.id)));
           if (b) await ruf({ aktion: "beleg_speichern", name: "Beleg " + op.id + ".jpg", mime: b.type || "image/jpeg", base64: await blobZuBase64(b) });
         }
         schlangeSchreiben(schlange().filter((x) => x.n !== op.n));
@@ -593,7 +602,7 @@ td.text { white-space: normal; text-align: left; min-width: 180px; }
           <li>„Vom Bahnhof nach Altmünster, 9 Kilometer, 18 Euro bar, 2 Euro Trinkgeld“</li>
           <li>„Getankt, 48 Liter, 79 Euro, km-Stand 84.400“</li>
           <li>„Service beim Mercedes, 380 Euro, Überweisung“ · „Handyhalterung gekauft, 24 Euro“</li>
-          <li>Knopf „Beleg“: Tankbeleg oder Rechnung fotografieren, das Foto wird im Tagebuch abgelegt</li>
+          <li>Knopf „Beleg“: Rechnung oder Tankbeleg fotografieren und dazusagen, was es ist (z. B. „Tanken 65 Euro Karte“). Die Buchhaltung liest Betrag und Steuer vom Foto</li>
           <li>„Vorkommnis: Fahrgast hat Schirm liegen gelassen“</li>
           <li>„Termin morgen 5 Uhr Flughafen Salzburg abholen, Erinnerung am Vorabend und eine Stunde vorher“</li>
           <li>„Die letzte Fahrt war 22 Euro“ · „Letzten Eintrag löschen“ · „Termin morgen auf 6 Uhr verschieben“</li>
@@ -733,7 +742,7 @@ td.text { white-space: normal; text-align: left; min-width: 180px; }
   const ZAHLART_NAME = { bar: "bar", karte: "Karte", rechnung: "Rechnung", "überweisung": "Überweisung" };
 
   /* ---------- Ablaufprotokoll (nur Abläufe, keine gesprochenen Inhalte) ---------- */
-  const FASSUNG = "App 30.11. 08:34";
+  const FASSUNG = "App 30.11. 11:32";
   const D = {
     id: "d-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), fassung: FASSUNG, start: new Date().toISOString(),
     ua: navigator.userAgent, vollbild: !!navigator.standalone || (window.matchMedia && matchMedia("(display-mode: standalone)").matches),
@@ -890,8 +899,41 @@ td.text { white-space: normal; text-align: left; min-width: 180px; }
   function ohneSchlusswort(text) {
     return text.replace(/[\s,.;:!-]+(ende)[\s.!]*$/i, (m, w, off) => (/\b(schicht|dienst|tag|tages|arbeit|arbeits)\s*$/i.test(text.slice(0, off)) ? m : ""));
   }
+  // Zahlwörter vor Einheiten in Ziffern: „zwanzig Euro“ → „20 Euro“, „Euro fünfzig“ → „Euro 50“ (30.11.)
+  const ZW_EINER = { ein: 1, eins: 1, eine: 1, einen: 1, zwei: 2, drei: 3, vier: 4, fünf: 5, sechs: 6, sieben: 7, acht: 8, neun: 9 };
+  const ZW_ZEHN = { zehn: 10, elf: 11, zwölf: 12, dreizehn: 13, vierzehn: 14, fünfzehn: 15, sechzehn: 16, siebzehn: 17, achtzehn: 18, neunzehn: 19 };
+  const ZW_ZEHNER = { zwanzig: 20, dreißig: 30, dreissig: 30, vierzig: 40, fünfzig: 50, sechzig: 60, siebzig: 70, achtzig: 80, neunzig: 90 };
+  function wortZahl(w) {
+    w = w.toLowerCase();
+    let v = 0;
+    const h = w.match(/^([a-zäöüß]*?)hundert(?:und)?/);
+    if (h) { const vor = h[1] ? ZW_EINER[h[1]] : 1; if (!vor) return null; v = vor * 100; w = w.slice(h[0].length); if (!w) return v; }
+    if (w in ZW_ZEHN) return v + ZW_ZEHN[w];
+    if (w in ZW_ZEHNER) return v + ZW_ZEHNER[w];
+    const u = w.match(/^([a-zäöüß]+?)und([a-zäöüß]+)$/);
+    if (u && ZW_EINER[u[1]] && ZW_ZEHNER[u[2]]) return v + ZW_EINER[u[1]] + ZW_ZEHNER[u[2]];
+    if (w in ZW_EINER) return v + ZW_EINER[w];
+    return null;
+  }
+  function zahlwoerter(text) {
+    const EINH = "(?=\\s*(?:€|euro\\b|eur\\b|liter\\b|l\\b|minuten\\b|min\\b|kilometer\\b|km\\b|uhr\\b|stunden?\\b|prozent\\b|trinkgeld\\b))";
+    return text
+      .replace(new RegExp("(^|[\\s,])([a-zäöüß]+)" + EINH, "gi"), (m, vor, w) => { const v = wortZahl(w); return v == null ? m : vor + v; })
+      .replace(/(€|euro)(\s+)([a-zäöüß]+)/gi, (m, e, sp, w) => { const v = wortZahl(w); return v == null || v >= 100 ? m : e + sp + String(v).padStart(2, "0"); });
+  }
+  // Geldbeträge mit Lage im Satz; „12 Euro 50“ = 12,50 (30.11.)
+  function geldBetraege(t) {
+    const r = [];
+    const re = /(\d+(?:[.,]\d{1,2})?)\s*(?:€|euro|eur)(?![a-zäöüß])(?:\s*(\d{2})\b(?!\s*(?:€|euro|eur|l\b|liter|km|kilometer|uhr|min|prozent|%|trinkgeld|[.,:]\d)))?/g;
+    for (const m of t.matchAll(re)) {
+      let w = zahlAus(m[1]);
+      if (m[2] && !/[.,]/.test(m[1])) w += +m[2] / 100;
+      r.push({ wert: Math.round(w * 100) / 100, von: m.index, bis: m.index + m[0].length });
+    }
+    return r;
+  }
   function lokalVerstehen(text) {
-    text = ohneSchlusswort(text);
+    text = zahlwoerter(ohneSchlusswort(text));
     const t = text.toLowerCase();
     const letzter = (S.tag?.eintraege || []).at(-1);
     if (/(letzt\w*|vorig\w*).{0,20}(lösch|streich|weg)|(lösch|streich)\w*.{0,20}(letzt|vorig)/.test(t)) {
@@ -903,16 +945,29 @@ td.text { white-space: normal; text-align: left; min-width: 180px; }
     if (m) { const h = +m[1], mi = +(m[2] || 0); if (h < 24 && mi < 60) zeit = String(h).padStart(2, "0") + ":" + String(mi).padStart(2, "0"); }
     const standM = t.match(/(?:km[-\s]?stand|kilometerstand|tachostand|tacho|stand)\D{0,8}(\d{1,3}(?:[.\s]\d{3})+|\d{3,7})/);
     const kmM = t.match(/(\d+(?:[.,]\d+)?)\s*(?:km|kilometer)\b/);
-    const preisM = t.match(/(\d+(?:[.,]\d{1,2})?)\s*(?:€|euro|eur)(?![a-zäöüß])/); // nach „€“ gibt es keine Wortgrenze (30.11.)
-    const tgM = t.match(/(\d+(?:[.,]\d{1,2})?)\s*(?:€|euro)?\s*trinkgeld|trinkgeld\D{0,6}(\d+(?:[.,]\d{1,2})?)/);
     const literM = t.match(/(\d+(?:[.,]\d+)?)\s*(?:l|liter)\b/);
+    // Trinkgeld und Fahrpreis auseinanderhalten, egal in welcher Reihenfolge sie gesagt werden (30.11.)
+    const geld = geldBetraege(t);
+    let tgWert = null, tgIdx = -1;
+    geld.forEach((g, i) => { if (tgIdx < 0 && (/^\s*trinkgeld/.test(t.slice(g.bis)) || /trinkgeld\D{0,6}$/.test(t.slice(Math.max(0, g.von - 14), g.von)))) { tgIdx = i; tgWert = g.wert; } });
+    if (tgIdx < 0) { const x = t.match(/(\d+(?:[.,]\d{1,2})?)\s*trinkgeld|trinkgeld\D{0,6}(\d+(?:[.,]\d{1,2})?)/); if (x) tgWert = zahlAus(x[1] || x[2]); }
+    const ohneTg = geld.filter((g, i) => i !== tgIdx);
+    // Ohne „Euro“: „35 bar“, „mit Karte 40“ oder ein Kommabetrag wie „61,20“ (aber nicht Liter, km, Uhrzeit)
+    const ersatzM = t.match(/(?<![\d.,])(\d+(?:,\d{1,2})?)\s*(?=(?:bar|cash|mit karte|karte|auf rechnung|rechnung|kontaktlos)\b)/) || t.match(/(?<![\d.,])(\d+,\d{2})(?!\s*(?:l\b|liter|km|kilometer|uhr|min|%|prozent|trinkgeld|\d))/);
+    const betrag = ohneTg.length ? ohneTg[0].wert : ersatzM && !(literM && literM[1] === ersatzM[1]) && !(kmM && kmM[1] === ersatzM[1]) ? zahlAus(ersatzM[1]) : null;
     const zahlart = /\bbar\b|cash|bargeld/.test(t) ? "bar" : /karte|bankomat|kontaktlos|apple ?pay|google ?pay|kredit/.test(t) ? "karte" : /überweis/.test(t) ? "überweisung" : /rechnung/.test(t) ? "rechnung" : null;
-    const ENDE = "(?=\\s*[,;]|\\s+(?:für|um|mit|bar|karte|\\d)|\\.\\s|\\.$|$)";
-    const vn = text.match(new RegExp("\\b(?:von|vom|ab)\\s+(?:der\\s+|dem\\s+)?(.+?)\\s+(?:nach|zum|zur|in die|ins|bis)\\s+(.+?)" + ENDE, "i"))
-      || (() => { const x = text.match(new RegExp("\\b(?:nach|zum|zur|ins)\\s+(.+?)" + ENDE, "i")); return x ? [x[0], "", x[1]] : null; })();
+    const ENDE = "(?=\\s*[,;]|\\s+(?:für|um|mit|bar|karte|plus|und\\s+\\d|\\d)|\\.\\s|\\.$|$)";
+    const vnVon = text.match(new RegExp("\\b(?:von|vom|ab)\\s+(?:der\\s+|dem\\s+)?(.+?)\\s+(?:nach|zum|zur|in die|ins|bis)\\s+(.+?)" + ENDE, "i"));
+    const vn = vnVon || (() => { const x = text.match(new RegExp("\\b(?:nach|zum|zur|ins)\\s+(.+?)" + ENDE, "i")); return x ? [x[0], "", x[1]] : null; })();
     const gross = (text.match(/\d{1,3}(?:[.\s]\d{3})+|\d{4,7}/g) || []).map(zahlAus).filter((v) => v >= 1000);
     const stand = standM ? zahlAus(standM[1]) : (gross.length ? Math.max(...gross) : null);
     const z = zeit || jetztHM();
+    const fahrt = () => ({ typ: "fahrt", zeit: z, von: vn && vn[1] ? vn[1].trim() : null, nach: vn ? vn[2].trim() : null, km: kmM ? zahlAus(kmM[1]) : null, preis: betrag, zahlart, trinkgeld: tgWert,
+      art: /flughafen|airport/.test(t) ? "Flughafen" : /kranken|arzt|spital|klinikum|dialyse|bestrahlung/.test(t) ? "Krankenfahrt" : /bote|paket|dokument|lieferung/.test(t) ? "Botenfahrt" : null });
+    const AUSGABE_WORT = /tank|diesel|benzin|service|werkstatt|ölwechsel|pickerl|inspektion|reparatur|reifen|wasch|staubsaug|zubehör|gekauft|einkauf|bestellt|park|maut|vignette|versicherung|telefon|handyrechnung|büro|ausgabe|kosten/;
+    // Das erste Wort entscheidet zuerst: „Fahrt vom Parkhotel …“ ist eine Fahrt, keine Parkgebühr (30.11.)
+    const fahrtVorn = /^\s*(?:\w*fahrt|transfer|tour)\b/.test(t);
+    const ausgabeVorn = /^\s*(?:tank|getankt|diesel|benzin|park|maut|vignette|waschanlage|ölwechsel|werkstatt|service)/.test(t);
     let e;
     if (/termin|erinner|vormerken|nicht vergessen/.test(t)) {
       let datum = S.heute;
@@ -930,26 +985,28 @@ td.text { white-space: normal; text-align: left; min-width: 180px; }
         .replace(/\s{2,}/g, " ").replace(/^[\s,.-]+|[\s,.-]+$/g, "").trim();
       e = { typ: "termin", datum, zeit, titel: (titel || text).slice(0, 120) };
     }
+    else if (fahrtVorn) e = fahrt();
+    else if (/^\s*pause\b/.test(t)) e = null;
     else if (/tagesende|feierabend|schichtende|dienstende|schluss|tag beenden|\bende\b/.test(t)) e = { typ: "ende", zeit: z, km_stand: stand };
     else if (/tagesbeginn|schichtbeginn|dienstbeginn|tag beginnen|anfang|losgefahren|\bstart|beginn/.test(t)) e = { typ: "beginn", zeit: z, km_stand: stand };
     else if (/unfall|schaden|polizei|kontrolle|vorfall|vorkommnis|beschwerde|fundsache|liegen ?gelassen|vergessen|panne|kratzer|delle/.test(t)) {
       const kat = /unfall|schaden|kratzer|delle/.test(t) ? "Unfall/Schaden" : /polizei|kontrolle/.test(t) ? "Polizei/Kontrolle" : /fundsache|liegen ?gelassen|vergessen/.test(t) ? "Fundsache" : /panne/.test(t) ? "Panne" : /beschwerde/.test(t) ? "Beschwerde" : "Sonstiges";
       e = { typ: "vorkommnis", zeit: z, kategorie: kat, text: text.replace(/^vorkommnis[:,\s]*/i, "").trim(), km_stand: standM ? zahlAus(standM[1]) : null };
     }
-    else if (/tank|diesel|benzin|service|werkstatt|ölwechsel|pickerl|inspektion|reparatur|reifen|wasch|staubsaug|zubehör|gekauft|einkauf|bestellt|park|maut|vignette|versicherung|telefon|handyrechnung|büro|ausgabe|kosten/.test(t)) {
-      const kat = /tank|diesel|benzin/.test(t) ? "Tanken" : /service|werkstatt|ölwechsel|pickerl|inspektion|reparatur/.test(t) ? "Service/Werkstatt" : /reifen/.test(t) ? "Reifen" : /wasch|staubsaug/.test(t) ? "Pflege/Waschen" : /zubehör|gekauft|einkauf|bestellt/.test(t) ? "Zubehör" : /park/.test(t) ? "Parken" : /maut|vignette/.test(t) ? "Maut/Vignette" : /versicherung/.test(t) ? "Versicherung" : /telefon|handyrechnung/.test(t) ? "Telefon" : /büro/.test(t) ? "Büro" : "Sonstiges";
-      e = { typ: "ausgabe", zeit: z, kategorie: kat, betrag: preisM ? zahlAus(preisM[1]) : null, liter: literM ? zahlAus(literM[1]) : null, km_stand: standM ? zahlAus(standM[1]) : null, zahlart, was: kat === "Tanken" ? null : text.trim().slice(0, 80) };
+    else if (vnVon && !ausgabeVorn) e = fahrt();
+    else if (AUSGABE_WORT.test(t)) {
+      const kat = /tank|diesel|benzin/.test(t) ? "Tanken" : /service|werkstatt|ölwechsel|pickerl|inspektion|reparatur/.test(t) ? "Service/Werkstatt" : /reifen/.test(t) ? "Reifen" : /wasch|staubsaug/.test(t) ? "Pflege/Waschen" : /park/.test(t) ? "Parken" : /maut|vignette/.test(t) ? "Maut/Vignette" : /versicherung/.test(t) ? "Versicherung" : /telefon|handyrechnung/.test(t) ? "Telefon" : /büro/.test(t) ? "Büro" : /zubehör|gekauft|einkauf|bestellt/.test(t) ? "Zubehör" : "Sonstiges";
+      // „Winterreifen müssen bald gemacht werden“ ohne Betrag ist ein Merkzettel, keine Ausgabe (30.11.)
+      if (betrag == null && !literM && /\b(muss|müssen|sollte|sollten|bald|demnächst|nächste woche|irgendwann)\b/.test(t)) e = { typ: "notiz", zeit: z, text: text.trim() };
+      else e = { typ: "ausgabe", zeit: z, kategorie: kat, betrag, liter: literM ? zahlAus(literM[1]) : null, km_stand: standM ? zahlAus(standM[1]) : null, zahlart, was: kat === "Tanken" ? null : text.trim().slice(0, 80) };
     }
-    else if (/pause/.test(t)) {
+    if (e === undefined && !/pause/.test(t) && (vn || geld.length || /fahrt|gefahren|fahrgast|kunde|kundin/.test(t))) e = fahrt();
+    if (!e && /pause/.test(t)) {
       const dm = t.match(/(\d+)\s*(?:min|minuten)/);
-      e = { typ: "pause", zeit: z, dauer_min: dm ? +dm[1] : /halbe stunde/.test(t) ? 30 : /stunde/.test(t) ? 60 : null };
+      e = { typ: "pause", zeit: z, dauer_min: dm ? +dm[1] : /halbe stunde/.test(t) ? 30 : /(\d+)\s*stunden?/.test(t) ? 60 * +t.match(/(\d+)\s*stunden?/)[1] : /stunde/.test(t) ? 60 : null };
     }
-    else if (vn || preisM || /fahrt|gefahren|fahrgast|kunde|kundin/.test(t)) {
-      e = { typ: "fahrt", zeit: z, von: vn ? vn[1].trim() : null, nach: vn ? vn[2].trim() : null, km: kmM ? zahlAus(kmM[1]) : null, preis: preisM ? zahlAus(preisM[1]) : null, zahlart, trinkgeld: tgM ? zahlAus(tgM[1] || tgM[2]) : null,
-        art: /flughafen|airport/.test(t) ? "Flughafen" : /kranken|arzt|spital|klinikum|dialyse|bestrahlung/.test(t) ? "Krankenfahrt" : /bote|paket|dokument|lieferung/.test(t) ? "Botenfahrt" : null };
-    }
-    else if (standM) e = { typ: "kmstand", zeit: z, km_stand: zahlAus(standM[1]) };
-    else e = { typ: "notiz", zeit: z, text: text.trim() };
+    if (!e && standM) e = { typ: "kmstand", zeit: z, km_stand: zahlAus(standM[1]) };
+    if (!e) e = { typ: "notiz", zeit: z, text: text.trim() };
     return [{ aktion: "neu", eintrag: e }];
   }
 
@@ -1040,7 +1097,7 @@ Regeln:
     return r;
   }
   function bereinigeEintrag(e, gesagt) {
-    const r = { id: neueId(), typ: e.typ, zeit: jetztHM(), gesagt, ...bereinigeFelder(e) };
+    const r = { id: /^[a-z0-9]{8,20}$/.test(String(e.__id || "")) ? e.__id : neueId(), typ: e.typ, zeit: jetztHM(), gesagt, ...bereinigeFelder(e) };
     if (!r.zeit) r.zeit = jetztHM();
     for (const k of Object.keys(r)) if (r[k] == null) delete r[k];
     return r;
@@ -1176,7 +1233,8 @@ Regeln:
     knopf.disabled = true; knopf.textContent = "Verstehe …";
     feld.blur();
     try {
-      const { aktionen, quelle } = await verstehen(text);
+      const v = await verstehen(text);
+      const aktionen = anBelegHaengen(v.aktionen, text), quelle = v.quelle;
       const { texte, undo } = await anwenden(aktionen, text);
       protokoll("eingetragen", { quelle, aktionen: aktionen.length, ergebnisse: texte.length });
       feld.value = "";
@@ -1197,12 +1255,12 @@ Regeln:
   }
 
   /* ---------- Beleg scannen ---------- */
-  async function verkleinern(datei, max = 1800) {
+  async function verkleinern(datei, max = 2200) {
     const url = URL.createObjectURL(datei);
     try {
       const img = new Image();
-      img.src = url;
-      await img.decode();
+      // iPhone-Safari: img.decode() lehnt große Kamerafotos manchmal ab, onload ist verlässlicher (30.11.)
+      await new Promise((ok, nein) => { img.onload = ok; img.onerror = () => nein(new Error("Bild nicht lesbar")); img.src = url; });
       const f = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
       const c = document.createElement("canvas");
       c.width = Math.round(img.naturalWidth * f); c.height = Math.round(img.naturalHeight * f);
@@ -1210,6 +1268,10 @@ Regeln:
       g.fillStyle = "#ffffff"; g.fillRect(0, 0, c.width, c.height);
       g.drawImage(img, 0, 0, c.width, c.height);
       return await new Promise((ok, nein) => c.toBlob((b) => (b ? ok(b) : nein(new Error("Bild nicht lesbar"))), "image/jpeg", 0.85));
+    } catch (e) {
+      // Lieber das Originalfoto ablegen als gar keins
+      if (/^image\/(jpeg|png|heic|heif|webp)$/i.test(datei.type || "") && datei.size < 15e6) return datei;
+      throw e;
     } finally { URL.revokeObjectURL(url); }
   }
 
@@ -1244,24 +1306,49 @@ Regeln:
     }
   }
 
+  function erstelltAm(id) { const t = parseInt(String(id || "").slice(0, -5), 36); return isFinite(t) ? t : 0; }
+  // Eine eben gesagte Ausgabe ohne Foto (höchstens 30 min alt) bekommt das Foto (30.11.)
+  function juengsteAusgabeOhneBeleg() {
+    const l = (S.tag?.eintraege || []).filter((x) => x.typ === "ausgabe" && !x.beleg && Date.now() - erstelltAm(x.id) < 30 * 60000);
+    return l.sort((a, b) => erstelltAm(b.id) - erstelltAm(a.id))[0] || null;
+  }
+  // Nach einem Foto ohne Betrag beschreibt das nächste Gesagte diesen Beleg, statt einen neuen Eintrag anzulegen (30.11.)
+  function anBelegHaengen(aktionen, text) {
+    const w = S.belegWartet;
+    if (!w || Date.now() > w.bis || w.tag !== S.tagId || aktionen.length !== 1 || aktionen[0].aktion !== "neu") return aktionen;
+    const ziel = (S.tag?.eintraege || []).find((x) => x.id === w.id && x.beleg && x.betrag == null);
+    if (!ziel) { S.belegWartet = null; return aktionen; }
+    let e = aktionen[0].eintrag;
+    if (!["ausgabe", "fahrt", "notiz"].includes(e.typ)) return aktionen;
+    if (e.typ !== "ausgabe") { const x = lokalVerstehen("Ausgabe " + text)[0]?.eintrag; if (x?.typ !== "ausgabe") return aktionen; e = x; }
+    S.belegWartet = null;
+    const felder = {};
+    for (const k of ["kategorie", "betrag", "liter", "km_stand", "zahlart"]) if (e[k] != null) felder[k] = e[k];
+    felder.was = e.kategorie === "Tanken" ? null : ohneSchlusswort(text).trim().slice(0, 80);
+    if (e.zeit && /\d{1,2}[:.]\d{2}|\buhr\b/i.test(text)) felder.zeit = e.zeit;
+    return [{ aktion: "aendern", id: ziel.id, felder }];
+  }
+
   async function belegVerarbeiten(datei) {
     if (!datei) return;
     if (!S.db) { melde("Speichern geht nur angemeldet auf claude.ai."); return; }
-    if (S.beschaeftigt) return;
+    // Läuft gerade ein Eintrag, kurz warten statt das Foto still zu verwerfen (30.11.)
+    for (let i = 0; i < 40 && S.beschaeftigt; i++) await new Promise((r) => setTimeout(r, 250));
+    if (S.beschaeftigt) { melde("Es wird gerade noch gespeichert. Bitte den Beleg gleich nochmal wählen."); $("#beleg-datei").value = ""; return; }
     S.beschaeftigt = true;
     const knopf = $("#beleg-knopf");
     knopf.disabled = true;
-    quittiere(["Beleg wird gelesen …"], "claude", null);
+    quittiere(["Beleg wird gespeichert …"], "claude", null);
     try {
       const bild = await verkleinern(datei);
       const [hoch, r] = await Promise.all([
-        S.assets ? S.assets.upload(bild, { type: "image/jpeg" }).catch((e) => ({ fehler: e?.code || "?" })) : Promise.resolve(null),
+        S.assets ? S.assets.upload(bild, { type: bild.type || "image/jpeg" }).catch((e) => ({ fehler: e?.code || "?", text: String(e?.message || "").slice(0, 160) })) : Promise.resolve(null),
         belegLesen(bild),
       ]);
       const gespeichert = hoch && hoch.id;
       const gelesen = r && !r.fehler && r.lesbar !== false && n(r.betrag) != null;
       if (!gespeichert && !gelesen) {
-        quittiere(["Der Beleg konnte weder gespeichert noch gelesen werden" + (hoch?.fehler ? " (" + hoch.fehler + ")" : "") + ". Bitte nochmal versuchen."], "claude", null);
+        quittiere(["Der Beleg konnte weder gespeichert noch gelesen werden" + (hoch?.text ? " (" + hoch.text + ")" : hoch?.fehler ? " (" + hoch.fehler + ")" : "") + ". Bitte nochmal versuchen."], "claude", null);
         return;
       }
       // Kein Beleg erkannt oder nicht gelesen: das Foto wird trotzdem abgelegt, den Betrag sagt er nach.
@@ -1269,12 +1356,16 @@ Regeln:
       const beleg = gespeichert ? { id: hoch.id, haendler: r?.haendler || null, nr: r?.beleg_nr || null, mwst, gelesen: !!gelesen } : null;
       const eintrag = gelesen
         ? { typ: "ausgabe", zeit: r.zeit || null, kategorie: KAT_AUSGABE.includes(r.kategorie) ? r.kategorie : "Sonstiges", was: r.was || r.haendler || null, betrag: r.betrag, liter: r.liter, zahlart: r.zahlart, km_stand: r.km_stand }
-        : { typ: "ausgabe", kategorie: "Sonstiges", was: "Beleg, Betrag bitte nachsagen" };
-      let aktion;
+        : { typ: "ausgabe", kategorie: "Sonstiges", was: "Beleg", __id: neueId() };
+      let aktion, zuFrisch = null;
       const datumOk = gelesen && /^\d{4}-\d{2}-\d{2}$/.test(String(r.datum || "")) && r.datum <= S.heute && r.datum >= plusTage(S.heute, -62);
       // Nur an einen Eintrag ohne Foto hängen; ein vorhandenes Belegfoto wird nie ersetzt.
       const passt = gelesen && r.passt_zu && (S.tag?.eintraege || []).some((x) => x.id === r.passt_zu && x.typ === "ausgabe" && !x.beleg);
-      if (passt && (!datumOk || r.datum === S.tagId)) {
+      const frisch = !gelesen && gespeichert ? juengsteAusgabeOhneBeleg() : null;
+      if (frisch) {
+        zuFrisch = frisch;
+        aktion = { aktion: "aendern", id: frisch.id, felder: {}, beleg };
+      } else if (passt && (!datumOk || r.datum === S.tagId)) {
         // Nur Gelesenes ergänzen: leere Felder würden sonst gesprochene Angaben (z. B. Liter) löschen.
         const { zeit, ...rest } = eintrag;
         const felder = Object.fromEntries(Object.entries(rest).filter(([, v]) => v != null && v !== ""));
@@ -1286,11 +1377,17 @@ Regeln:
       const { texte, undo } = await anwenden([aktion], "Beleg" + (r?.haendler ? " " + r.haendler : ""));
       const zusatz = [];
       if (!gespeichert) zusatz.push("Foto nicht gespeichert" + (hoch?.fehler ? " (" + hoch.fehler + ")" : ""));
-      if (!gelesen) zusatz.push(r?.lesbar === false ? "Auf dem Foto war kein Beleg zu erkennen" : "Beleg nicht gelesen, Betrag bitte nachsagen");
+      if (zuFrisch) zusatz.push("Foto dazugelegt");
+      else if (!gelesen && r?.lesbar === false) zusatz.push("Auf dem Foto war kein Beleg zu erkennen");
+      else if (!gelesen) {
+        S.belegWartet = { tag: S.tagId, id: eintrag.__id, bis: Date.now() + 15 * 60000 };
+        zusatz.push("Foto gespeichert. Jetzt sagen, was es ist, z. B. „Tanken 65,20 Euro Karte“, oder so lassen: die Buchhaltung liest Betrag und Steuer vom Foto");
+        if (window.__nachBeleg) window.__nachBeleg();
+      }
       if (passt) zusatz.push("zum vorhandenen Eintrag gelegt");
       quittiere([...texte, ...zusatz], "claude", async () => { for (const u of undo.reverse()) await u(); $("#quittung").hidden = true; melde("Zurückgenommen. Das Foto bleibt im Speicher."); });
     } catch (e) {
-      quittiere(["Beleg ging nicht: " + fehlerText(e)], "claude", null);
+      quittiere(["Beleg ging nicht: " + fehlerText(e) + (e?.name || e?.message ? " (" + [e.name, e.message].filter(Boolean).join(": ").slice(0, 120) + ")" : "")], "claude", null);
     } finally {
       S.beschaeftigt = false;
       knopf.disabled = false;
@@ -2035,6 +2132,7 @@ Nichts erfinden. Keine Aussagen über Tarife, Steuern oder Recht.`;
       d.start().catch(() => {});
     };
     setTimeout(vonSelbst, 700);
+    window.__nachBeleg = () => setTimeout(vonSelbst, 400); // nach dem Foto gleich zuhören: „Tanken 65 Euro Karte“ (30.11.)
     document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") setTimeout(vonSelbst, 500); });
     $("#schritte").innerHTML = "<li><b>1</b>„Sprechen“ antippen</li><li><b>2</b>reden</li><li><b>3</b>prüfen, dann „Eintragen“</li>";
     d.onPartial(({ text }) => {
