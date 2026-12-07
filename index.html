@@ -13,7 +13,7 @@
 (() => {
   "use strict";
   // Immer die neueste Fassung: GitHub Pages lässt die Seite bis zu 10 min im Zwischenspeicher (25.11.).
-  const BAU = "08abb43475";
+  const BAU = "f6840213aa";
   function neuesteFassung() {
     try {
       fetch("version.json?t=" + Date.now(), { cache: "no-store" }).then((r) => r.json()).then((j) => {
@@ -754,7 +754,7 @@ td small.unter { display: block; font-size: 13px; color: var(--muted); font-weig
     subOffen: null, subTag: null, subMonat: null, subMonatAusw: null, subTermine: null,
     beschaeftigt: false, rueck: null,
   };
-  const TYPEN = ["beginn", "ende", "fahrt", "ausgabe", "pause", "kmstand", "vorkommnis", "notiz", "termin"];
+  const TYPEN = ["beginn", "ende", "fahrt", "ausgabe", "pause", "kmstand", "vorkommnis", "notiz", "termin", "kassa"];
   const KAT_AUSGABE = ["Tanken", "Service/Werkstatt", "Reifen", "Pflege/Waschen", "Zubehör", "Parken", "Maut/Vignette", "Versicherung", "Telefon", "Büro", "Sonstiges"];
   const KAT_VORFALL = ["Unfall/Schaden", "Polizei/Kontrolle", "Fahrgast", "Fundsache", "Panne", "Beschwerde", "Sonstiges"];
   const ARTEN_FAHRT = ["Flughafen", "Krankenfahrt", "Botenfahrt", "Stadtfahrt", "Überland", "Ausflug"];
@@ -762,7 +762,7 @@ td small.unter { display: block; font-size: 13px; color: var(--muted); font-weig
   const ZAHLART_NAME = { bar: "bar", karte: "Karte", rechnung: "Rechnung", "überweisung": "Überweisung" };
 
   /* ---------- Ablaufprotokoll (nur Abläufe, keine gesprochenen Inhalte) ---------- */
-  const FASSUNG = "App 30.11. 18:40";
+  const FASSUNG = "App 07.12. 21:01";
   const D = {
     id: "d-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), fassung: FASSUNG, start: new Date().toISOString(),
     ua: navigator.userAgent, vollbild: !!navigator.standalone || (window.matchMedia && matchMedia("(display-mode: standalone)").matches),
@@ -944,9 +944,10 @@ td small.unter { display: block; font-size: 13px; color: var(--muted); font-weig
     return z.join("; ");
   }
   function kurzText(e) {
-    if (e.typ === "fahrt") return "Fahrt " + [e.von, e.nach].filter(Boolean).join(" → ") + (e.km != null ? ", " + km(e.km) + " km" : "") + (e.preis != null ? ", " + euro(e.preis) : "") + (e.zahlart ? " " + (ZAHLART_NAME[e.zahlart] || e.zahlart) : "") + (e.trinkgeld ? ", +" + euro(e.trinkgeld) + " Trinkgeld" : "");
+    if (e.typ === "fahrt") return "Fahrt" + ([e.von, e.nach].some(Boolean) ? " " + [e.von, e.nach].filter(Boolean).join(" → ") : "") + (e.km != null ? ", " + km(e.km) + " km" : "") + (e.preis != null ? ", " + euro(e.preis) + (e.preis_info ? " (" + e.preis_info + ")" : "") : "") + (e.zahlart ? " " + (ZAHLART_NAME[e.zahlart] || e.zahlart) : "") + (e.trinkgeld ? ", +" + euro(e.trinkgeld) + " Trinkgeld" : "");
     if (e.typ === "ausgabe") return (e.kategorie || "Ausgabe") + (e.was ? " (" + e.was + ")" : "") + (e.betrag != null ? " " + euro(e.betrag) : "") + (e.liter != null ? ", " + zahlF.format(e.liter) + " l" : "") + (e.km_stand != null ? ", km-Stand " + km(e.km_stand) : "") + (e.beleg ? ", mit Beleg" : "");
     if (e.typ === "pause") return "Pause" + (e.dauer_min != null ? " " + e.dauer_min + " min" : "");
+    if (e.typ === "kassa") return (e.was === "Wechselgeld" ? "Wechselgeld " : "Kassa gezählt ") + euro(e.betrag);
     if (e.typ === "kmstand") return "km-Stand " + km(e.km_stand);
     if (e.typ === "vorkommnis") return "Vorkommnis" + (e.kategorie ? " (" + e.kategorie + ")" : "") + ": " + (e.text || "");
     if (e.typ === "termin") return "Termin " + datumKurz(e.datum) + (e.zeit ? " " + e.zeit : "") + " " + (e.titel || "");
@@ -1013,10 +1014,10 @@ td small.unter { display: block; font-size: 13px; color: var(--muted); font-weig
     if (tgIdx < 0) { const x = t.match(/(\d+(?:[.,]\d{1,2})?)\s*trinkgeld|trinkgeld\D{0,6}(\d+(?:[.,]\d{1,2})?)/); if (x) tgWert = zahlAus(x[1] || x[2]); }
     const ohneTg = geld.filter((g, i) => i !== tgIdx);
     // Ohne „Euro“: „35 bar“, „mit Karte 40“ oder ein Kommabetrag wie „61,20“ (aber nicht Liter, km, Uhrzeit)
-    const ersatzM = t.match(/(?<![\d.,])(\d+(?:,\d{1,2})?)\s*(?=(?:bar|cash|mit karte|karte|auf rechnung|rechnung|kontaktlos)\b)/) || t.match(/(?<![\d.,])(\d+,\d{2})(?!\s*(?:l\b|liter|km|kilometer|uhr|min|%|prozent|trinkgeld|\d))/);
+    const ersatzM = t.match(/(?<![\d.,:])(\d+(?:,\d{1,2})?)\s*(?=(?:bar|cash|mit karte|karte|auf rechnung|rechnung|kontaktlos)\b)/) || t.match(/(?<![\d.,:])(\d+,\d{2})(?!\s*(?:l\b|liter|km|kilometer|uhr|min|%|prozent|trinkgeld|\d))/);
     const betrag = ohneTg.length ? ohneTg[0].wert : ersatzM && !(literM && literM[1] === ersatzM[1]) && !(kmM && kmM[1] === ersatzM[1]) ? zahlAus(ersatzM[1]) : null;
     const zahlart = /\bbar\b|cash|bargeld/.test(t) ? "bar" : /karte|bankomat|kontaktlos|apple ?pay|google ?pay|kredit/.test(t) ? "karte" : /überweis/.test(t) ? "überweisung" : /rechnung/.test(t) ? "rechnung" : null;
-    const ENDE = "(?=\\s*[,;]|\\s+(?:für|um|mit|bar|karte|plus|und\\s+\\d|\\d)|\\.\\s|\\.$|$)";
+    const ENDE = "(?=\\s*[,;]|\\s+(?:für|um|mit|bar|karte|plus|auf\\s+rechnung|per\\s+rechnung|rechnung|und\\s+\\d|\\d)|\\.\\s|\\.$|$)";
     const vnVon = text.match(new RegExp("\\b(?:von|vom|ab)\\s+(?:der\\s+|dem\\s+)?(.+?)\\s+(?:nach|zum|zur|in die|ins|bis)\\s+(.+?)" + ENDE, "i"));
     const vn = vnVon || (() => { const x = text.match(new RegExp("\\b(?:nach|zum|zur|ins)\\s+(.+?)" + ENDE, "i")); return x ? [x[0], "", x[1]] : null; })();
     const gross = (text.match(/\d{1,3}(?:[.\s]\d{3})+|\d{4,7}/g) || []).map(zahlAus).filter((v) => v >= 1000);
@@ -1028,6 +1029,12 @@ td small.unter { display: block; font-size: 13px; color: var(--muted); font-weig
     // Das erste Wort entscheidet zuerst: „Fahrt vom Parkhotel …“ ist eine Fahrt, keine Parkgebühr (30.11.)
     const fahrtVorn = /^\s*(?:\w*fahrt|transfer|tour)\b/.test(t);
     const ausgabeVorn = /^\s*(?:tank|getankt|diesel|benzin|park|maut|vignette|waschanlage|ölwechsel|werkstatt|service)/.test(t);
+    // Kassa zählen (07.12.): „Wechselgeld 50 Euro“ zu Schichtbeginn, „Kassa 245 Euro“ / „Kassastand 245“ / „Bargeld gezählt 245“ am Ende
+    if (/^\s*(?:kassa|kasse|kassastand|kassenstand|bargeld|wechselgeld)\b/.test(t)) {
+      const x = betrag != null ? null : t.match(/(?<![\d.,:])(\d+(?:,\d{1,2})?)(?![\d:]|\s*uhr)/);
+      const wert = betrag != null ? betrag : x ? zahlAus(x[1]) : null;
+      if (wert != null) return [{ aktion: "neu", eintrag: { typ: "kassa", zeit: z, betrag: wert, was: /wechselgeld/.test(t) ? "Wechselgeld" : "Kassastand" } }];
+    }
     let e;
     if (/termin|erinner|vormerken|nicht vergessen/.test(t)) {
       let datum = S.heute;
@@ -1141,7 +1148,7 @@ Regeln:
   }
 
   const ZAHLFELDER = ["km_stand", "km", "preis", "trinkgeld", "betrag", "liter", "dauer_min"];
-  const TEXTFELDER = ["von", "nach", "art", "kategorie", "was", "text", "titel", "ort", "notiz"];
+  const TEXTFELDER = ["von", "nach", "art", "kategorie", "was", "text", "titel", "ort", "notiz", "preis_info"];
   function bereinigeFelder(f) {
     const r = {};
     for (const k of ZAHLFELDER) if (k in f) r[k] = n(f[k]);
@@ -1263,6 +1270,7 @@ Regeln:
       }
       const e = t.eintraege.find((x) => x.id === a.id);
       if (!e) return null;
+      if ("preis" in f && !("preis_info" in f) && n(f.preis) !== n(e.preis)) delete e.preis_info;
       for (const [k, v] of Object.entries(f)) { if (v == null) delete e[k]; else e[k] = v; }
       if (a.beleg) e.beleg = a.beleg;
       sortiere(t);
@@ -1294,11 +1302,11 @@ Regeln:
     feld.blur();
     try {
       const v = await verstehen(text);
-      const aktionen = anBelegHaengen(v.aktionen, text), quelle = v.quelle;
+      const aktionen = richtpreiseSetzen(anBelegHaengen(v.aktionen, text)), quelle = v.quelle;
       const { texte, undo } = await anwenden(aktionen, text);
       protokoll("eingetragen", { quelle, aktionen: aktionen.length, ergebnisse: texte.length });
       // Feierabend gesagt: die Bilanz steht gleich unten (ohne Claude) (30.11.)
-      if (!S.sample && aktionen.some((a) => (a.aktion === "neu" && a.eintrag?.typ === "ende" && !a.datum) || (a.aktion === "aendern" && a.id === "ende"))) bilanzSchreiben(S.tagId).catch(() => {});
+      if (!S.sample && aktionen.some((a) => (a.aktion === "neu" && a.eintrag?.typ === "ende" && !a.datum) || (a.aktion === "aendern" && a.id === "ende") || (a.aktion === "neu" && a.eintrag?.typ === "kassa" && S.tag?.ende))) bilanzSchreiben(S.tagId).catch(() => {});
       feld.value = "";
       $("#vorlaeufig").textContent = "";
       if (texte.length) {
@@ -1389,6 +1397,60 @@ Regeln:
     felder.was = e.kategorie === "Tanken" ? null : ohneSchlusswort(text).trim().slice(0, 80);
     if (e.zeit && /\d{1,2}[:.]\d{2}|\buhr\b/i.test(text)) felder.zeit = e.zeit;
     return [{ aktion: "aendern", id: ziel.id, felder }];
+  }
+
+  /* ---------- Richtpreis, wenn kein Preis gesagt wurde (07.12.) ----------
+     Quelle: taxi-gmunden.at/preise (Stand 07.12.2026): einfache Fahrt ab Gmunden, inkl. MwSt.;
+     sonst bis 20 km 3,00 € je km, bis 100 km 2,50 € je km, jeweils für die ganze Strecke; über 100 km auf Anfrage;
+     22–06 Uhr sowie Sonn- und Feiertage +20 %. Ein gesagter Preis gilt immer. */
+  const RICHTPREISE = [
+    [/flughafen\s+linz|linz\s+flughafen|airport\s+linz|hörsching|hoersching/i, "Flughafen Linz", 155],
+    [/attnang/i, "Attnang-Puchheim", 60],
+    [/vöcklabruck|voecklabruck/i, "Vöcklabruck", 60],
+    [/bad\s+ischl|\bischl\b/i, "Bad Ischl", 80],
+    [/\bwels\b/i, "Wels", 112.5],
+    [/hallstatt/i, "Hallstatt", 137.5],
+    [/\blinz\b/i, "Linz", 175],
+    [/salzburg/i, "Salzburg", 200],
+  ];
+  function ostersonntag(y) {
+    const a = y % 19, b = Math.floor(y / 100), c = y % 100, d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3);
+    const h = (19 * a + b - d - g + 15) % 30, i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451);
+    return isoDatum(new Date(y, Math.floor((h + l - 7 * m + 114) / 31) - 1, ((h + l - 7 * m + 114) % 31) + 1));
+  }
+  function istFeiertag(iso) {
+    if (["01-01", "01-06", "05-01", "08-15", "10-26", "11-01", "12-08", "12-25", "12-26"].includes(iso.slice(5))) return true;
+    const o = ostersonntag(Number(iso.slice(0, 4)));
+    return [1, 39, 50, 60].some((tage) => plusTage(o, tage) === iso); // Ostermontag, Christi Himmelfahrt, Pfingstmontag, Fronleichnam
+  }
+  function richtpreis(e, datum) {
+    const ziel = (x) => RICHTPREISE.find(([re]) => re.test(String(x || "")));
+    let preis = null, info = "";
+    const kmZahl = n(e.km);
+    if (kmZahl != null && kmZahl > 0) {
+      if (kmZahl > 100) return null;
+      const satz = kmZahl <= 20 ? 3 : 2.5;
+      preis = kmZahl * satz; info = km(kmZahl) + " km × " + zahl2.format(satz) + " €";
+    } else {
+      const a = ziel(e.nach), b = ziel(e.von);
+      const treffer = a && !b ? a : b && !a ? b : null;
+      if (!treffer) return null;
+      preis = treffer[2]; info = "Richtpreis " + treffer[1];
+    }
+    const std = minuten(e.zeit) == null ? null : Math.floor(minuten(e.zeit) / 60);
+    const nacht = std != null && (std >= 22 || std < 6);
+    const sonntag = ausIso(datum).getDay() === 0, feiertag = istFeiertag(datum);
+    if (nacht || sonntag || feiertag) { preis *= 1.2; info += ", +20 % " + (nacht ? "Nacht" : feiertag ? "Feiertag" : "Sonntag"); }
+    return { preis: Math.round(preis * 100) / 100, info };
+  }
+  function richtpreiseSetzen(aktionen) {
+    for (const a of aktionen || []) {
+      if (a.aktion !== "neu" || a.eintrag?.typ !== "fahrt" || n(a.eintrag.preis) != null) continue;
+      const datum = /^\d{4}-\d{2}-\d{2}$/.test(String(a.datum || "")) && a.datum <= S.heute ? a.datum : S.tagId;
+      const r = richtpreis({ ...a.eintrag, zeit: a.eintrag.zeit || jetztHM() }, datum);
+      if (r) { a.eintrag.preis = r.preis; a.eintrag.preis_info = r.info; }
+    }
+    return aktionen;
   }
 
   async function belegVerarbeiten(datei) {
@@ -1518,6 +1580,7 @@ Regeln:
         if (e.km != null) info.push(km(e.km) + " km");
         if (e.zahlart) info.push(esc(ZAHLART_NAME[e.zahlart] || e.zahlart));
         if (e.trinkgeld) info.push("+" + euro(e.trinkgeld) + " Trinkgeld");
+        if (e.preis_info) info.push(esc(e.preis_info));
         if (e.art) marker = e.art;
         betrag = e.preis != null ? euro(e.preis) : "";
       } else if (e.typ === "ausgabe") {
@@ -1530,6 +1593,7 @@ Regeln:
         betrag = e.betrag != null ? "−" + euro(e.betrag) : "";
       } else if (e.typ === "pause") { titel = "Pause"; if (e.dauer_min != null) info.push(e.dauer_min + " min"); }
       else if (e.typ === "kmstand") { titel = "km-Stand " + km(e.km_stand); }
+      else if (e.typ === "kassa") { titel = e.was === "Wechselgeld" ? "Wechselgeld" : "Kassa gezählt"; marker = "Kassa"; betrag = euro(e.betrag); }
       else if (e.typ === "vorkommnis") { klasse = " vorfall"; marker = e.kategorie || "Vorkommnis"; titel = esc(e.text || "Vorkommnis"); if (e.km_stand != null) info.push("km-Stand " + km(e.km_stand)); }
       else { titel = esc(e.text || e.gesagt || "Notiz"); marker = "Notiz"; }
       const offen = S.offenAuf === e.id;
@@ -1641,6 +1705,7 @@ Regeln:
           if (eid === "beginn" || eid === "ende") { t[eid] = { zeit: f.zeit || t[eid]?.zeit || jetztHM(), km: f.km_stand ?? null }; return; }
           const e = t.eintraege.find((x) => x.id === eid);
           if (!e) return;
+          if ("preis" in f && n(f.preis) !== n(e.preis)) delete e.preis_info;
           for (const [k, v] of Object.entries(f)) { if (v == null) delete e[k]; else e[k] = v; }
           sortiere(t);
         });
@@ -1957,6 +2022,18 @@ Regeln:
     if (mit.length >= 3 && k.fahrten) {
       const schnitt = mit.reduce((a, x) => a + x.umsatz, 0) / mit.length, d = k.umsatz - schnitt;
       z.push("Schnitt der letzten " + mit.length + " Arbeitstage: " + euro(schnitt, true) + ", heute " + (Math.abs(d) <= schnitt * 0.05 ? "etwa gleich" : euro(Math.abs(d), true) + (d > 0 ? " mehr" : " weniger")) + ".");
+    }
+    // Kassa-Abgleich (07.12.): gezähltes Bargeld gegen Wechselgeld + Bar-Fahrten + deren Trinkgeld − bar bezahlte Ausgaben
+    const kassa = e.filter((x) => x.typ === "kassa"), gezaehlt = kassa.filter((x) => x.was !== "Wechselgeld").at(-1);
+    if (gezaehlt && n(gezaehlt.betrag) != null) {
+      const wechsel = summe(kassa.filter((x) => x.was === "Wechselgeld"), "betrag");
+      const barF = f.filter((x) => x.zahlart === "bar"), barEin = summe(barF, "preis") + summe(barF, "trinkgeld");
+      const barAus = summe(ausg.filter((x) => x.zahlart === "bar"), "betrag"), ohneZa = ausg.filter((x) => !x.zahlart && n(x.betrag) != null).length;
+      const soll = Math.round((wechsel + barEin - barAus) * 100) / 100, diff = Math.round((n(gezaehlt.betrag) - soll) * 100) / 100;
+      const teile = [wechsel ? "Wechselgeld " + euro(wechsel) : null, "bar eingenommen " + euro(barEin), barAus ? "bar ausgegeben " + euro(barAus) : null].filter(Boolean);
+      z.push("Kassa gezählt " + euro(gezaehlt.betrag) + ", laut Tagebuch " + euro(soll) + " (" + teile.join(", ") + "): " +
+        (Math.abs(diff) < 0.01 ? "stimmt." : euro(Math.abs(diff)) + (diff > 0 ? " mehr" : " zu wenig") + " – fehlt ein Eintrag?") +
+        (ohneZa ? " " + mehr(ohneZa, "Ausgabe", "Ausgaben") + " ohne bar oder Karte nicht gerechnet." : ""));
     }
     const fehlt = [];
     const ohnePreis = f.filter((x) => n(x.preis) == null).length;
