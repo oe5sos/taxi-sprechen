@@ -13,7 +13,7 @@
 (() => {
   "use strict";
   // Immer die neueste Fassung: GitHub Pages lässt die Seite bis zu 10 min im Zwischenspeicher (25.11.).
-  const BAU = "f6840213aa";
+  const BAU = "5a588e3a41";
   function neuesteFassung() {
     try {
       fetch("version.json?t=" + Date.now(), { cache: "no-store" }).then((r) => r.json()).then((j) => {
@@ -344,6 +344,7 @@
   --meter-fg: #f5b400;
   --meter-dim: #a8955f;
   --good: #2b7547;
+  --arbeit-bg: #e3f1ea; --arbeit-rand: #9ccbb8; --ein: #00805f; --wende-bg: #f4f1ea;
   --warn: #8f5500;
   --f-body: "Barlow", system-ui, -apple-system, "Segoe UI", sans-serif;
   --f-num: "Barlow Semi Condensed", "Barlow", system-ui, -apple-system, sans-serif;
@@ -353,13 +354,13 @@
   :root:not([data-theme="light"]) {
     --bg: #0f0e0c; --surface: #1a1815; --sunk: #23201b; --ink: #f1ece2; --muted: #a59d8e; --line: #2f2b25;
     --amber-text: #f5c23a; --amber-soft: #3a2f12; --meter-bg: #060504; --meter-fg: #ffc21a; --meter-dim: #85744a;
-    --good: #62c48d; --warn: #e3a64e; color-scheme: dark;
+    --good: #62c48d; --warn: #e3a64e; --arbeit-bg: #15291d; --arbeit-rand: #2c5a3e; --ein: #62c48d; --wende-bg: #15130f; color-scheme: dark;
   }
 }
 :root[data-theme="dark"] {
   --bg: #0f0e0c; --surface: #1a1815; --sunk: #23201b; --ink: #f1ece2; --muted: #a59d8e; --line: #2f2b25;
   --amber-text: #f5c23a; --amber-soft: #3a2f12; --meter-bg: #060504; --meter-fg: #ffc21a; --meter-dim: #85744a;
-  --good: #62c48d; --warn: #e3a64e; color-scheme: dark;
+  --good: #62c48d; --warn: #e3a64e; --arbeit-bg: #15291d; --arbeit-rand: #2c5a3e; --ein: #62c48d; --wende-bg: #15130f; color-scheme: dark;
 }
 
 * { box-sizing: border-box; }
@@ -539,6 +540,34 @@ tbody tr.warn td:last-child { color: var(--warn); font-weight: 600; }
 tfoot td { border-top: 2px solid var(--ink); font-weight: 700; }
 td.num, th.num { font-family: var(--f-num); }
 td.text { white-space: normal; text-align: left; min-width: 180px; }
+/* Arbeitstage im Monat (13.12., Vorbild Buchhaltung „Arbeitstage“) */
+.kacheln { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.kachel { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: 10px 12px; min-width: 0; }
+.kachel span { display: block; font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.kachel b { display: block; font-family: var(--f-num); font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.kachel small { display: block; font-size: 13px; line-height: 1.3; color: var(--muted); overflow-wrap: anywhere; }
+.kalender { background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 10px; }
+.azkopf, .azraster { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 5px; }
+.azkopf span { text-align: center; font-size: 12px; color: var(--muted); padding-bottom: 4px; }
+.azkopf .wende { color: var(--amber-text); }
+.az { position: relative; min-height: 62px; min-width: 0; border: 1px solid var(--line); border-radius: 9px; background: var(--bg); padding: 4px 5px 8px; text-align: left; display: flex; flex-direction: column; gap: 1px; font: inherit; color: var(--ink); overflow: hidden; }
+button.az { cursor: pointer; }
+.az.leer { border: 0; background: none; }
+.az.wende { background: var(--wende-bg); }
+.az.zukunft { opacity: .45; }
+.az .nr { font-size: 12px; color: var(--muted); }
+.az b { font-family: var(--f-num); font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.az small { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.az.arbeit { background: var(--arbeit-bg); border-color: var(--arbeit-rand); }
+.az.arbeit .nr { color: var(--ink); font-weight: 600; }
+.az i { position: absolute; left: 0; bottom: 0; height: 4px; background: var(--ein); border-radius: 0 3px 0 0; }
+.az.heute { outline: 2px solid var(--amber); outline-offset: -2px; }
+.az .breit, .az .eur { display: none; }
+@media (min-width: 560px) {
+  .az { min-height: 80px; padding: 6px 8px 10px; gap: 2px; } .az b { font-size: 15px; }
+  .az .breit { display: block; } .az .eur { display: inline; } .az .schmal { display: none; }
+}
+@media (max-width: 430px) { .kacheln { gap: 8px; } .kachel { padding: 8px 9px; } .kachel b { font-size: 18px; } .kachel span { font-size: 11px; } }
 td small.unter { display: block; font-size: 13px; color: var(--muted); font-weight: 400; margin-top: 2px; }
 @media (max-width: 430px) { th, td { padding: 9px 7px; } }
 
@@ -694,6 +723,16 @@ td small.unter { display: block; font-size: 13px; color: var(--muted); font-weig
       </div>
     </div>
 
+    <div class="abschnitt" id="arbeitstage-abschnitt">
+      <h2>Arbeitstage</h2>
+      <div class="kacheln" id="arbeit-kacheln"></div>
+      <div class="kalender">
+        <div class="azkopf" aria-hidden="true"><span>Mo</span><span>Di</span><span>Mi</span><span>Do</span><span>Fr</span><span class="wende">Sa</span><span class="wende">So</span></div>
+        <div class="azraster" id="arbeit-raster"></div>
+      </div>
+      <p class="hinweis">Gearbeitet heißt: Schichtbeginn, Feierabend oder mindestens eine Fahrt eingetragen. Tag antippen öffnet ihn.</p>
+    </div>
+
     <div class="abschnitt">
       <h2>Tage</h2>
       <div class="tabelle-huelle">
@@ -762,7 +801,7 @@ td small.unter { display: block; font-size: 13px; color: var(--muted); font-weig
   const ZAHLART_NAME = { bar: "bar", karte: "Karte", rechnung: "Rechnung", "überweisung": "Überweisung" };
 
   /* ---------- Ablaufprotokoll (nur Abläufe, keine gesprochenen Inhalte) ---------- */
-  const FASSUNG = "App 07.12. 21:01";
+  const FASSUNG = "App 13.12. 14:41";
   const D = {
     id: "d-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), fassung: FASSUNG, start: new Date().toISOString(),
     ua: navigator.userAgent, vollbild: !!navigator.standalone || (window.matchMedia && matchMedia("(display-mode: standalone)").matches),
@@ -1739,7 +1778,7 @@ Regeln:
     const z = { umsatz: 0, tage: 0, km: 0, arbeit: 0, fahrten: 0, ausgaben: 0, trinkgeld: 0, leer: 0, kmUmsatz: 0, zeitUmsatz: 0, vorfaelle: 0, bar: 0, unbar: 0, besetzt: 0 };
     for (const t of tage) {
       const k = kennzahlen(t, false);
-      if (t.beginn || k.fahrten) z.tage++;
+      if (istArbeitstag(t)) z.tage++;
       z.umsatz += k.umsatz; z.fahrten += k.fahrten; z.ausgaben += k.ausgaben; z.trinkgeld += k.trinkgeld; z.vorfaelle += k.vorfaelle;
       z.bar += k.bar; z.unbar += k.unbar; z.besetzt += k.besetzt;
       if (k.tageskm != null) { z.km += k.tageskm; z.leer += k.leer || 0; z.kmUmsatz += k.umsatz; }
@@ -1767,6 +1806,43 @@ Regeln:
     for (const t of tage) for (const e of t.eintraege || []) if (e.typ === "vorkommnis") l.push({ datum: t.datum, ...e });
     return l;
   }
+  // Monatsraster Tag für Tag (13.12., Martins Wunsch über die Buchhaltung): gearbeitet = Beginn, Ende oder eine Fahrt
+  function zeigeArbeitstage(tage, m) {
+    const [y, mo] = m.split("-").map(Number), anzahl = new Date(y, mo, 0).getDate();
+    const nachDatum = new Map(tage.map((t) => [t.datum, t]));
+    const liste = [];
+    for (let d = 1; d <= anzahl; d++) {
+      const datum = m + "-" + String(d).padStart(2, "0"), t = nachDatum.get(datum);
+      liste.push({ datum, wt: (ausIso(datum).getDay() + 6) % 7, zukunft: datum > S.heute, k: istArbeitstag(t) ? kennzahlen(t, istAktiv(datum)) : null });
+    }
+    const gearbeitet = liste.filter((x) => x.k), bisher = liste.filter((x) => !x.zukunft);
+    const frei = bisher.filter((x) => !x.k).length, umsatz = gearbeitet.reduce((a, x) => a + x.k.umsatz, 0);
+    const bester = gearbeitet.reduce((b, x) => (x.k.umsatz > 0 && (!b || x.k.umsatz > b.k.umsatz) ? x : b), null);
+    const hoch = Math.max(1, ...gearbeitet.map((x) => x.k.umsatz));
+    const mehr = (zahl, eins, viele) => zahl + " " + (zahl === 1 ? eins : viele);
+    const ganz = (x) => Math.round(x).toLocaleString("de-AT");
+    const kachel = (titel, wert, unten) => '<div class="kachel"><span>' + titel + "</span><b>" + wert + "</b><small>" + unten + "</small></div>";
+    $("#arbeit-kacheln").innerHTML =
+      kachel("Gearbeitet", mehr(gearbeitet.length, "Tag", "Tage"), mehr(frei, "freier Tag", "freie Tage") + (bisher.length < anzahl ? " bisher" : "")) +
+      kachel("Schnitt", gearbeitet.length ? euro(umsatz / gearbeitet.length, true) : "–", "je Arbeitstag") +
+      kachel("Bester Tag", bester ? euro(bester.k.umsatz, true) : "–", bester ? esc(datumKurz(bester.datum)) : "noch keiner");
+    const zelle = (x) => {
+      const cls = ["az", x.k && "arbeit", x.wt > 4 && "wende", x.datum === S.heute && "heute", x.zukunft && "zukunft"].filter(Boolean).join(" ");
+      const nr = '<span class="nr">' + Number(x.datum.slice(8)) + "</span>";
+      if (x.zukunft) return '<span class="' + cls + '">' + nr + "</span>";
+      const k = x.k;
+      const inhalt = k ? "<b>" + (k.umsatz ? '<span class="eur">€ </span>' + ganz(k.umsatz) : "–") + "</b>" +
+        '<small class="schmal">' + k.fahrten + " F</small>" +
+        '<small class="breit">' + mehr(k.fahrten, "Fahrt", "Fahrten") + "</small>" +
+        (k.arbeit != null ? '<small class="breit">' + hm(k.arbeit) + " h</small>" : "") +
+        (k.tageskm != null ? '<small class="breit">' + km(k.tageskm) + " km</small>" : "") +
+        '<i style="width:' + Math.max(6, (k.umsatz / hoch) * 100) + '%"></i>' : "";
+      const label = datumLang(x.datum) + (k ? ": " + mehr(k.fahrten, "Fahrt", "Fahrten") + ", Umsatz " + euro(k.umsatz) : ", frei");
+      return '<button type="button" class="' + cls + '" data-tag="' + x.datum + '" aria-label="' + esc(label) + '">' + nr + inhalt + "</button>";
+    };
+    $("#arbeit-raster").innerHTML = '<span class="az leer"></span>'.repeat(liste[0].wt) + liste.map(zelle).join("");
+  }
+
   function zeigeMonat() {
     const m = S.monat;
     setze("monat-titel", monatName(m));
@@ -1775,6 +1851,7 @@ Regeln:
     const tage = [...S.monatTage].sort((a, b) => a.datum.localeCompare(b.datum));
     const z = monatsZahlen(tage, S.monatVorher);
     const leer = !tage.length;
+    zeigeArbeitstage(tage, m);
     const w = (x) => (leer ? "–" : x);
     setze("mm-umsatz", w(euro(z.umsatz, true)));
     setze("mm-tage", w(String(z.tage)));
@@ -2209,7 +2286,7 @@ Nichts erfinden. Keine Aussagen über Tarife, Steuern oder Recht.`;
     if (/^#s-/.test(location.hash)) { linkUebernehmen(); return; }
     zeigeAnsicht(location.hash === "#monat" ? "monat" : "heute");
   });
-  document.addEventListener("click", (ev) => { const tr = ev.target.closest("tr[data-tag]"); if (tr) { waehleTag(tr.dataset.tag); zeigeAnsicht("heute"); } });
+  document.addEventListener("click", (ev) => { const tr = ev.target.closest("tr[data-tag], button.az[data-tag]"); if (tr) { waehleTag(tr.dataset.tag); zeigeAnsicht("heute"); } });
   function listenKlick(istTermin) {
     return (ev) => {
       const li = ev.target.closest("li[data-id]"); if (!li) return;
