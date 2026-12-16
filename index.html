@@ -13,7 +13,7 @@
 (() => {
   "use strict";
   // Immer die neueste Fassung: GitHub Pages lässt die Seite bis zu 10 min im Zwischenspeicher (25.11.).
-  const BAU = "5a588e3a41";
+  const BAU = "f6a72ac90f";
   function neuesteFassung() {
     try {
       fetch("version.json?t=" + Date.now(), { cache: "no-store" }).then((r) => r.json()).then((j) => {
@@ -801,7 +801,7 @@ td small.unter { display: block; font-size: 13px; color: var(--muted); font-weig
   const ZAHLART_NAME = { bar: "bar", karte: "Karte", rechnung: "Rechnung", "überweisung": "Überweisung" };
 
   /* ---------- Ablaufprotokoll (nur Abläufe, keine gesprochenen Inhalte) ---------- */
-  const FASSUNG = "App 13.12. 14:41";
+  const FASSUNG = "App 16.12. 07:24";
   const D = {
     id: "d-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), fassung: FASSUNG, start: new Date().toISOString(),
     ua: navigator.userAgent, vollbild: !!navigator.standalone || (window.matchMedia && matchMedia("(display-mode: standalone)").matches),
@@ -1439,18 +1439,19 @@ Regeln:
   }
 
   /* ---------- Richtpreis, wenn kein Preis gesagt wurde (07.12.) ----------
-     Quelle: taxi-gmunden.at/preise (Stand 07.12.2026): einfache Fahrt ab Gmunden, inkl. MwSt.;
-     sonst bis 20 km 3,00 € je km, bis 100 km 2,50 € je km, jeweils für die ganze Strecke; über 100 km auf Anfrage;
-     22–06 Uhr sowie Sonn- und Feiertage +20 %. Ein gesagter Preis gilt immer. */
+     Quelle: taxi-gmunden.at/preise (Stand 16.12.2026): einfache Fahrt ab Gmunden, inkl. MwSt., auf ganze Euro gerundet;
+     sonst 2,50 € je km für die ganze Strecke bis 100 km, mindestens 9 €; über 100 km auf Anfrage;
+     22–06 Uhr sowie Sonn- und Feiertage +20 %. Anfahrt ist nicht dabei. Ein gesagter Preis gilt immer.
+     Ändern sich die Preise auf der Website: hier nachziehen, prüfen mit node werkzeug/preise_abgleich.mjs. */
   const RICHTPREISE = [
-    [/flughafen\s+linz|linz\s+flughafen|airport\s+linz|hörsching|hoersching/i, "Flughafen Linz", 155],
-    [/attnang/i, "Attnang-Puchheim", 60],
-    [/vöcklabruck|voecklabruck/i, "Vöcklabruck", 60],
-    [/bad\s+ischl|\bischl\b/i, "Bad Ischl", 80],
-    [/\bwels\b/i, "Wels", 112.5],
-    [/hallstatt/i, "Hallstatt", 137.5],
-    [/\blinz\b/i, "Linz", 175],
-    [/salzburg/i, "Salzburg", 200],
+    [/flughafen\s+linz|linz\s+flughafen|airport\s+linz|hörsching|hoersching/i, "Flughafen Linz", 171],
+    [/attnang/i, "Attnang-Puchheim", 41],
+    [/vöcklabruck|voecklabruck/i, "Vöcklabruck", 46],
+    [/bad\s+ischl|\bischl\b/i, "Bad Ischl", 83],
+    [/\bwels\b/i, "Wels", 122],
+    [/hallstatt/i, "Hallstatt", 134],
+    [/\blinz\b/i, "Linz", 185],
+    [/salzburg/i, "Salzburg", 199],
   ];
   function ostersonntag(y) {
     const a = y % 19, b = Math.floor(y / 100), c = y % 100, d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3);
@@ -1468,8 +1469,7 @@ Regeln:
     const kmZahl = n(e.km);
     if (kmZahl != null && kmZahl > 0) {
       if (kmZahl > 100) return null;
-      const satz = kmZahl <= 20 ? 3 : 2.5;
-      preis = kmZahl * satz; info = km(kmZahl) + " km × " + zahl2.format(satz) + " €";
+      preis = Math.round(Math.max(9, kmZahl * 2.5)); info = kmZahl * 2.5 < 9 ? "Mindestpreis" : km(kmZahl) + " km × " + zahl2.format(2.5) + " €";
     } else {
       const a = ziel(e.nach), b = ziel(e.von);
       const treffer = a && !b ? a : b && !a ? b : null;
@@ -1479,7 +1479,7 @@ Regeln:
     const std = minuten(e.zeit) == null ? null : Math.floor(minuten(e.zeit) / 60);
     const nacht = std != null && (std >= 22 || std < 6);
     const sonntag = ausIso(datum).getDay() === 0, feiertag = istFeiertag(datum);
-    if (nacht || sonntag || feiertag) { preis *= 1.2; info += ", +20 % " + (nacht ? "Nacht" : feiertag ? "Feiertag" : "Sonntag"); }
+    if (nacht || sonntag || feiertag) { preis += Math.round(preis * 0.2); info += ", +20 % " + (nacht ? "Nacht" : feiertag ? "Feiertag" : "Sonntag"); }
     return { preis: Math.round(preis * 100) / 100, info };
   }
   function richtpreiseSetzen(aktionen) {
