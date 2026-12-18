@@ -13,7 +13,7 @@
 (() => {
   "use strict";
   // Immer die neueste Fassung: GitHub Pages lässt die Seite bis zu 10 min im Zwischenspeicher (25.11.).
-  const BAU = "b9d68d4c84";
+  const BAU = "cb4ccbff92";
   function neuesteFassung() {
     try {
       fetch("version.json?t=" + Date.now(), { cache: "no-store" }).then((r) => r.json()).then((j) => {
@@ -441,7 +441,16 @@ textarea#eingabe::placeholder { color: var(--muted); opacity: .85; }
 .knopf.mic { flex: 1; font-size: 18px; }
 .knopf.mic[aria-pressed="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
 .knopf svg { width: 22px; height: 22px; flex: none; }
-.knopf.beleg { flex: none; font-size: 17px; }
+.knopf.beleg { flex: none; font-size: 17px; padding: 0 14px; }
+.knopf.beleg[aria-expanded="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.fahrt-form { border-radius: 14px; padding: 14px; border: 1px solid var(--line); }
+.ff-kopf { margin: 0; font-weight: 700; font-size: 16px; }
+/* schmal (iPhone): Beleg und Fahrt oben nebeneinander, Eintragen darunter über die ganze Breite */
+@media (max-width: 460px) {
+  #eingabe-form > .knoepfe { flex-wrap: wrap; }
+  #eingabe-form > .knoepfe > .knopf.beleg { flex: 1; }
+  #eingabe-form > .knoepfe > .knopf.haupt { flex: 1 1 100%; }
+}
 .pille-mic {
   width: 100%; min-height: 64px; border: 0; border-radius: 999px;
   background: var(--meter-bg); color: var(--meter-fg);
@@ -635,7 +644,23 @@ td small.unter { display: block; font-size: 13px; color: var(--muted); font-weig
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M3 8h3.5l1.8-2.5h7.4L17.5 8H21v11H3z"/><circle cx="12" cy="13.2" r="3.6"/></svg>
           <span>Beleg</span>
         </button>
+        <button type="button" class="knopf beleg" id="fahrt-knopf" aria-expanded="false" aria-controls="fahrt-form">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M4 16.5V12l2.2-5.2A1.5 1.5 0 0 1 7.6 6h8.8a1.5 1.5 0 0 1 1.4.8L20 12v4.5z"/><path d="M4 12h16M6 16.5V19M18 16.5V19"/><circle cx="7.6" cy="14.2" r=".6"/><circle cx="16.4" cy="14.2" r=".6"/></svg>
+          <span>Fahrt</span>
+        </button>
         <button type="submit" class="knopf haupt" id="eintragen">Eintragen</button>
+      </div>
+      <div class="bearbeiten fahrt-form" id="fahrt-form" hidden>
+        <p class="ff-kopf" id="ff-kopf">Neue Fahrt</p>
+        <div class="felder">
+          <label class="feld"><span>Umsatz €</span><input id="ff-preis" inputmode="decimal" placeholder="z. B. 20"></label>
+          <label class="feld"><span>Kilometer</span><input id="ff-km" inputmode="decimal" placeholder="z. B. 19"></label>
+          <label class="feld breit"><span>Strecke</span><input id="ff-strecke" type="text" placeholder="z. B. Gmunden – Laakirchen" autocapitalize="words"></label>
+          <label class="feld"><span>Zahlart</span><select id="ff-zahlart"><option value="bar">bar</option><option value="karte">Karte</option><option value="rechnung">Rechnung</option><option value="überweisung">Überweisung</option></select></label>
+          <label class="feld"><span>Uhrzeit</span><input id="ff-zeit" type="time"></label>
+          <label class="feld breit"><span>Notiz</span><input id="ff-notiz" type="text" placeholder="z. B. Stammgast, Gepäck"></label>
+        </div>
+        <div class="knoepfe"><button type="button" class="knopf" id="ff-abbrechen">Abbrechen</button><button type="button" class="knopf haupt" id="ff-eintragen">Speichern</button></div>
       </div>
       <input type="file" accept="image/*" id="beleg-datei" class="beleg-datei" tabindex="-1" aria-hidden="true">
       <ol class="schritte" id="schritte">
@@ -817,7 +842,7 @@ td small.unter { display: block; font-size: 13px; color: var(--muted); font-weig
   const ZAHLART_NAME = { bar: "bar", karte: "Karte", rechnung: "Rechnung", "überweisung": "Überweisung" };
 
   /* ---------- Ablaufprotokoll (nur Abläufe, keine gesprochenen Inhalte) ---------- */
-  const FASSUNG = "App 18.12. 07:00";
+  const FASSUNG = "App 18.12. 07:05";
   const D = {
     id: "d-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), fassung: FASSUNG, start: new Date().toISOString(),
     ua: navigator.userAgent, vollbild: !!navigator.standalone || (window.matchMedia && matchMedia("(display-mode: standalone)").matches),
@@ -999,7 +1024,7 @@ td small.unter { display: block; font-size: 13px; color: var(--muted); font-weig
     return z.join("; ");
   }
   function kurzText(e) {
-    if (e.typ === "fahrt") return "Fahrt" + ([e.von, e.nach].some(Boolean) ? " " + [e.von, e.nach].filter(Boolean).join(" → ") : "") + (e.km != null ? ", " + km(e.km) + " km" : "") + (e.preis != null ? ", " + euro(e.preis) + (e.preis_info ? " (" + e.preis_info + ")" : "") : "") + (e.zahlart ? " " + (ZAHLART_NAME[e.zahlart] || e.zahlart) : "") + (e.trinkgeld ? ", +" + euro(e.trinkgeld) + " Trinkgeld" : "");
+    if (e.typ === "fahrt") return "Fahrt" + ([e.von, e.nach].some(Boolean) ? " " + [e.von, e.nach].filter(Boolean).join(" → ") : "") + (e.km != null ? ", " + km(e.km) + " km" : "") + (e.preis != null ? ", " + euro(e.preis) + (e.preis_info ? " (" + e.preis_info + ")" : "") : "") + (e.zahlart ? " " + (ZAHLART_NAME[e.zahlart] || e.zahlart) : "") + (e.trinkgeld ? ", +" + euro(e.trinkgeld) + " Trinkgeld" : "") + (e.text ? " – " + e.text : "");
     if (e.typ === "ausgabe") return (e.kategorie || "Ausgabe") + (e.was ? " (" + e.was + ")" : "") + (e.betrag != null ? " " + euro(e.betrag) : "") + (e.liter != null ? ", " + zahlF.format(e.liter) + " l" : "") + (e.km_stand != null ? ", km-Stand " + km(e.km_stand) : "") + (e.beleg ? ", mit Beleg" : "");
     if (e.typ === "pause") return "Pause" + (e.dauer_min != null ? " " + e.dauer_min + " min" : "");
     if (e.typ === "kassa") return (e.was === "Wechselgeld" ? "Wechselgeld " : "Kassa gezählt ") + euro(e.betrag);
@@ -1379,6 +1404,55 @@ Regeln:
     }
   }
 
+  /* ---------- Fahrt über das Formular (Martin 18.12.: „button fahrt … mit umsatz, kilometer, strecke, notiz“) ---------- */
+  function fahrtFormAuf(auf) {
+    $("#fahrt-form").hidden = !auf;
+    $("#fahrt-knopf").setAttribute("aria-expanded", String(auf));
+    if (!auf) return;
+    $("#ff-kopf").textContent = "Neue Fahrt · " + (S.tagId === S.heute ? "heute" : datumKurz(S.tagId));
+    $("#ff-zeit").value = jetztHM();
+    $("#ff-preis").focus();
+  }
+  // „Gmunden – Laakirchen – Gmunden“ → von „Gmunden“ nach „Laakirchen – Gmunden“ (Rundfahrt bleibt sichtbar); Attnang-Puchheim bleibt ganz
+  function streckeTeilen(text) {
+    const schutz = String(text || "").replace(/attnang-puchheim/gi, (m) => m.replace("-", "\u2060"));
+    const teile = schutz.split(/\s*[–—>→]+\s*|\s+-+\s+|-(?=\p{Lu})|\s+(?:nach|bis)\s+/u).map((x) => x.replace(/\u2060/g, "-").trim()).filter(Boolean);
+    if (!teile.length) return {};
+    if (teile.length === 1) return { nach: teile[0] };
+    return { von: teile[0], nach: teile.slice(1).join(" – ") };
+  }
+  window.__streckeTeilen = streckeTeilen;
+  async function fahrtEintragen() {
+    if (S.beschaeftigt) return;
+    if (!S.db) { melde("Speichern geht hier gerade nicht."); return; }
+    const preis = n($("#ff-preis").value.trim()), kmWert = n($("#ff-km").value.trim());
+    const strecke = $("#ff-strecke").value.trim(), notiz = $("#ff-notiz").value.trim(), zeit = $("#ff-zeit").value;
+    if (preis == null && kmWert == null && !strecke) { melde("Bitte Umsatz, Kilometer oder Strecke angeben."); $("#ff-preis").focus(); return; }
+    const e = { typ: "fahrt", ...streckeTeilen(strecke), zahlart: $("#ff-zahlart").value || "bar" };
+    if (preis != null) e.preis = preis;
+    if (kmWert != null) e.km = kmWert;
+    if (notiz) e.text = notiz;
+    if (zeit) e.zeit = zeit;
+    const gesagt = "Formular: " + [strecke, kmWert != null ? km(kmWert) + " km" : "", preis != null ? euro(preis) : "", ZAHLART_NAME[e.zahlart], notiz].filter(Boolean).join(", ");
+    S.beschaeftigt = true;
+    const knopf = $("#ff-eintragen");
+    knopf.disabled = true;
+    try {
+      const aktionen = richtpreiseSetzen([{ aktion: "neu", eintrag: e }]);
+      const { texte, undo } = await anwenden(aktionen, gesagt);
+      protokoll("fahrt-formular", { ergebnisse: texte.length });
+      for (const id of ["#ff-preis", "#ff-km", "#ff-strecke", "#ff-notiz"]) $(id).value = "";
+      $("#ff-zahlart").value = "bar";
+      fahrtFormAuf(false);
+      quittiere(texte, "formular", async () => { for (const u of undo.reverse()) await u(); $("#quittung").hidden = true; melde("Zurückgenommen."); });
+    } catch (err) {
+      melde("Nicht gespeichert: " + fehlerText(err) + " Die Angaben bleiben stehen.");
+    } finally {
+      S.beschaeftigt = false;
+      knopf.disabled = false;
+    }
+  }
+
   /* ---------- Beleg scannen ---------- */
   async function verkleinern(datei, max = 2200) {
     const url = URL.createObjectURL(datei);
@@ -1636,6 +1710,7 @@ Regeln:
         if (e.zahlart) info.push(esc(ZAHLART_NAME[e.zahlart] || e.zahlart));
         if (e.trinkgeld) info.push("+" + euro(e.trinkgeld) + " Trinkgeld");
         if (e.preis_info) info.push(esc(e.preis_info));
+        if (e.text) info.push(esc(e.text));
         if (e.art) marker = e.art;
         betrag = e.preis != null ? euro(e.preis) : "";
       } else if (e.typ === "ausgabe") {
@@ -1700,7 +1775,7 @@ Regeln:
   const FELDER = {
     beginn: [["zeit", "Uhrzeit", "time"], ["km_stand", "km-Stand", "zahl"]],
     ende: [["zeit", "Uhrzeit", "time"], ["km_stand", "km-Stand", "zahl"]],
-    fahrt: [["zeit", "Uhrzeit", "time"], ["preis", "Fahrpreis €", "zahl"], ["von", "Von", "text"], ["nach", "Nach", "text"], ["km", "Strecke km", "zahl"], ["zahlart", "Zahlart", "zahlart"], ["trinkgeld", "Trinkgeld €", "zahl"], ["art", "Art", "art"]],
+    fahrt: [["zeit", "Uhrzeit", "time"], ["preis", "Fahrpreis €", "zahl"], ["von", "Von", "text"], ["nach", "Nach", "text"], ["km", "Strecke km", "zahl"], ["zahlart", "Zahlart", "zahlart"], ["trinkgeld", "Trinkgeld €", "zahl"], ["art", "Art", "art"], ["text", "Notiz", "breit"]],
     ausgabe: [["zeit", "Uhrzeit", "time"], ["betrag", "Betrag €", "zahl"], ["kategorie", "Wofür", "katAusgabe"], ["was", "Was genau", "text"], ["liter", "Liter", "zahl"], ["km_stand", "km-Stand", "zahl"], ["zahlart", "Zahlart", "zahlart"]],
     pause: [["zeit", "Uhrzeit", "time"], ["dauer_min", "Dauer min", "zahl"]],
     kmstand: [["zeit", "Uhrzeit", "time"], ["km_stand", "km-Stand", "zahl"]],
@@ -2042,8 +2117,8 @@ Regeln:
 
       // 3. Fahrten
       const fZeilen = [];
-      for (const t of tage) for (const e of t.eintraege || []) if (e.typ === "fahrt") fZeilen.push([excelDatum(t.datum), excelZeit(e.zeit), e.von || "", e.nach || "", n(e.km), n(e.preis), ZAHLART_NAME[e.zahlart] || "", n(e.trinkgeld), e.art || ""]);
-      X.utils.book_append_sheet(wb, blatt(X, ["Datum", "Uhrzeit", "Von", "Nach", "km", "Fahrpreis €", "Zahlart", "Trinkgeld €", "Art"], fZeilen, { 0: "datum", 1: "zeit", 4: "zahl1", 5: "euro", 7: "euro" }, [11, 8, 26, 26, 7, 12, 11, 12, 13]), "Fahrten");
+      for (const t of tage) for (const e of t.eintraege || []) if (e.typ === "fahrt") fZeilen.push([excelDatum(t.datum), excelZeit(e.zeit), e.von || "", e.nach || "", n(e.km), n(e.preis), ZAHLART_NAME[e.zahlart] || "", n(e.trinkgeld), e.art || "", e.text || ""]);
+      X.utils.book_append_sheet(wb, blatt(X, ["Datum", "Uhrzeit", "Von", "Nach", "km", "Fahrpreis €", "Zahlart", "Trinkgeld €", "Art", "Notiz"], fZeilen, { 0: "datum", 1: "zeit", 4: "zahl1", 5: "euro", 7: "euro" }, [11, 8, 26, 26, 7, 12, 11, 12, 13, 30]), "Fahrten");
 
       // 4. Ausgaben
       const aZeilen = [];
@@ -2266,6 +2341,7 @@ Nichts erfinden. Keine Aussagen über Tarife, Steuern oder Recht.`;
     if (id > S.heute) id = S.heute;
     const neu = id !== S.tagId;
     S.tagId = id;
+    if (!$("#fahrt-form").hidden) $("#ff-kopf").textContent = "Neue Fahrt · " + (id === S.heute ? "heute" : datumKurz(id));
     if (!vonSelbst) S.folgen = id === aktiverTag();
     if (neu) { S.tag = null; S.offenAuf = null; S.loeschSicher = false; if (S.db) aboTag(id); }
     zeigeTag();
@@ -2321,6 +2397,11 @@ Nichts erfinden. Keine Aussagen über Tarife, Steuern oder Recht.`;
   $("#excel").addEventListener("click", speichereExcel);
   $("#belege-zip").addEventListener("click", speichereBelegeZip);
   $("#beleg-knopf").addEventListener("click", () => $("#beleg-datei").click());
+  $("#fahrt-knopf").addEventListener("click", () => fahrtFormAuf($("#fahrt-form").hidden));
+  $("#ff-abbrechen").addEventListener("click", () => fahrtFormAuf(false));
+  $("#ff-eintragen").addEventListener("click", () => fahrtEintragen());
+  // Enter im Formular trägt die Fahrt ein, nicht den Text oben
+  $("#fahrt-form").addEventListener("keydown", (ev) => { if (ev.key === "Enter") { ev.preventDefault(); fahrtEintragen(); } });
   // Mikrofon-Pille: mit Diktierfunktion direkt aufnehmen, am iPhone den Kurzbefehl starten, sonst die Tastatur öffnen.
   const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent);
   let hinweisTimer = null;
