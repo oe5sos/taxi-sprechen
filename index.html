@@ -13,7 +13,7 @@
 (() => {
   "use strict";
   // Immer die neueste Fassung: GitHub Pages lässt die Seite bis zu 10 min im Zwischenspeicher (25.11.).
-  const BAU = "f6a72ac90f";
+  const BAU = "b9d68d4c84";
   function neuesteFassung() {
     try {
       fetch("version.json?t=" + Date.now(), { cache: "no-store" }).then((r) => r.json()).then((j) => {
@@ -196,20 +196,36 @@
     let neu = false;
     // Aufräumen: Google lieferte bis 30.11. Tage unter einer Datums-Kennung wie „Mon Nov 30 2026 …“
     for (const [i] of alle("tage")) if (!/^\d{4}-\d{2}-\d{2}$/.test(i)) { localStorage.removeItem(schluessel("tage", i)); neu = true; }
+    if (tageZurueckruecken()) neu = true;
     for (const [coll, where] of [["tage", [["datum", ">=", isoTag(-400)]]], ["termine", [["datum", ">=", isoTag(-60)]]], ["monate", []]]) {
       const j = await ruf({ aktion: "query", sammlung: coll, where });
       for (const x of j.docs || []) {
         const fern = x.daten;
-        if (!fern || offen.has(coll + "/" + x.id)) continue;
-        if (coll === "tage" && !/^\d{4}-\d{2}-\d{2}$/.test(String(x.id))) continue;
-        const lokal = lese(coll, x.id);
+        // Ein Tag gehört immer unter sein eigenes Datum (Google lieferte bis 18.12. neue Tage unter dem Vortag)
+        const id = coll === "tage" && fern && /^\d{4}-\d{2}-\d{2}$/.test(String(fern.datum)) ? String(fern.datum) : String(x.id);
+        if (!fern || offen.has(coll + "/" + id)) continue;
+        if (coll === "tage" && !/^\d{4}-\d{2}-\d{2}$/.test(id)) continue;
+        const lokal = lese(coll, id);
         if (lokal && JSON.stringify(lokal) === JSON.stringify(fern)) continue;
         if (lokal && String(lokal.geaendert || "") > String(fern.geaendert || "")) continue; // hier neuer: geht mit dem nächsten Senden hinaus
-        legeAb(coll, x.id, fern); neu = true;
+        legeAb(coll, id, fern); neu = true;
       }
     }
     if (neu) anstossen();
   }
+  // Bis 18.12. legte Google neu angelegte Tage unter dem VORTAG ab, und der Abgleich übernahm das: im Gerät lag dann z. B.
+  // der 17.12. unter „16.12.“ und überdeckte den echten 16.12. Solche Tage wandern zurück unter ihr eigenes Datum (neuerer Stand gewinnt).
+  function tageZurueckruecken() {
+    const falsch = alle("tage").filter(([i, x]) => x && /^\d{4}-\d{2}-\d{2}$/.test(String(x.datum)) && x.datum !== i);
+    if (!falsch.length) return false;
+    for (const [i] of falsch) localStorage.removeItem(schluessel("tage", i));
+    for (const [, x] of falsch) {
+      const da = lese("tage", x.datum);
+      if (!da || String(x.geaendert || "") > String(da.geaendert || "")) legeAb("tage", x.datum, x);
+    }
+    return true;
+  }
+  tageZurueckruecken();
   const abgleichVorher = abgleich;
   abgleich = async function () {
     if (!pin || laeuft || navigator.onLine === false) return;
@@ -801,7 +817,7 @@ td small.unter { display: block; font-size: 13px; color: var(--muted); font-weig
   const ZAHLART_NAME = { bar: "bar", karte: "Karte", rechnung: "Rechnung", "überweisung": "Überweisung" };
 
   /* ---------- Ablaufprotokoll (nur Abläufe, keine gesprochenen Inhalte) ---------- */
-  const FASSUNG = "App 16.12. 07:24";
+  const FASSUNG = "App 18.12. 07:00";
   const D = {
     id: "d-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), fassung: FASSUNG, start: new Date().toISOString(),
     ua: navigator.userAgent, vollbild: !!navigator.standalone || (window.matchMedia && matchMedia("(display-mode: standalone)").matches),
