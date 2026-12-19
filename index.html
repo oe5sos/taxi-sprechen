@@ -13,7 +13,7 @@
 (() => {
   "use strict";
   // Immer die neueste Fassung: GitHub Pages lässt die Seite bis zu 10 min im Zwischenspeicher (25.11.).
-  const BAU = "cb4ccbff92";
+  const BAU = "b780a39e2e";
   function neuesteFassung() {
     try {
       fetch("version.json?t=" + Date.now(), { cache: "no-store" }).then((r) => r.json()).then((j) => {
@@ -445,6 +445,13 @@ textarea#eingabe::placeholder { color: var(--muted); opacity: .85; }
 .knopf.beleg[aria-expanded="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
 .fahrt-form { border-radius: 14px; padding: 14px; border: 1px solid var(--line); }
 .ff-kopf { margin: 0; font-weight: 700; font-size: 16px; }
+/* Antippbare Vorschläge unter jedem Textfeld (Martin 19.12.) */
+.chips { display: flex; flex-wrap: wrap; gap: 8px; grid-column: 1 / -1; }
+.chips:empty { display: none; }
+.felder > .chips { margin-top: -2px; }
+.chip { min-height: 40px; max-width: 100%; padding: 6px 14px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); font-size: 15px; font-weight: 600; line-height: 1.2; touch-action: manipulation; }
+.chip[aria-pressed="true"] { background: var(--amber-soft); border-color: var(--amber-text); color: var(--amber-text); }
+@media (max-width: 460px) { .chips { gap: 7px 5px; } .chip { padding: 6px 9px; font-size: 14px; } }
 /* schmal (iPhone): Beleg und Fahrt oben nebeneinander, Eintragen darunter über die ganze Breite */
 @media (max-width: 460px) {
   #eingabe-form > .knoepfe { flex-wrap: wrap; }
@@ -639,6 +646,7 @@ td small.unter { display: block; font-size: 13px; color: var(--muted); font-weig
       <p class="mic-hinweis" id="mic-hinweis" hidden>Jetzt auf der Tastatur das <b>Mikrofon</b> antippen (ganz unten rechts, unter den Tasten), sprechen, dann „Senden“.<br><small>Kein Mikrofon zu sehen? Am iPhone unter Einstellungen → Allgemein → Tastatur die „Diktierfunktion“ einschalten.</small></p>
       <textarea id="eingabe" enterkeyhint="send" placeholder="z. B. Fahrt vom Bahnhof Gmunden zum Flughafen Linz, 62 km, 98 Euro mit Karte"></textarea>
       <div class="vorlaeufig" id="vorlaeufig" aria-live="polite"></div>
+      <div class="chips" id="eingabe-chips" data-chips="frei" data-ziel="eingabe" role="group" aria-label="Vorschläge zum Antippen"></div>
       <div class="knoepfe">
         <button type="button" class="knopf beleg" id="beleg-knopf" hidden>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M3 8h3.5l1.8-2.5h7.4L17.5 8H21v11H3z"/><circle cx="12" cy="13.2" r="3.6"/></svg>
@@ -656,9 +664,11 @@ td small.unter { display: block; font-size: 13px; color: var(--muted); font-weig
           <label class="feld"><span>Umsatz €</span><input id="ff-preis" inputmode="decimal" placeholder="z. B. 20"></label>
           <label class="feld"><span>Kilometer</span><input id="ff-km" inputmode="decimal" placeholder="z. B. 19"></label>
           <label class="feld breit"><span>Strecke</span><input id="ff-strecke" type="text" placeholder="z. B. Gmunden – Laakirchen" autocapitalize="words"></label>
+          <div class="chips" data-chips="strecke" data-ziel="ff-strecke" role="group" aria-label="Vorschläge für die Strecke"></div>
           <label class="feld"><span>Zahlart</span><select id="ff-zahlart"><option value="bar">bar</option><option value="karte">Karte</option><option value="rechnung">Rechnung</option><option value="überweisung">Überweisung</option></select></label>
           <label class="feld"><span>Uhrzeit</span><input id="ff-zeit" type="time"></label>
           <label class="feld breit"><span>Notiz</span><input id="ff-notiz" type="text" placeholder="z. B. Stammgast, Gepäck"></label>
+          <div class="chips" data-chips="notiz" data-ziel="ff-notiz" role="group" aria-label="Vorschläge für die Notiz"></div>
         </div>
         <div class="knoepfe"><button type="button" class="knopf" id="ff-abbrechen">Abbrechen</button><button type="button" class="knopf haupt" id="ff-eintragen">Speichern</button></div>
       </div>
@@ -842,7 +852,7 @@ td small.unter { display: block; font-size: 13px; color: var(--muted); font-weig
   const ZAHLART_NAME = { bar: "bar", karte: "Karte", rechnung: "Rechnung", "überweisung": "Überweisung" };
 
   /* ---------- Ablaufprotokoll (nur Abläufe, keine gesprochenen Inhalte) ---------- */
-  const FASSUNG = "App 18.12. 07:05";
+  const FASSUNG = "App 19.12. 10:25";
   const D = {
     id: "d-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), fassung: FASSUNG, start: new Date().toISOString(),
     ua: navigator.userAgent, vollbild: !!navigator.standalone || (window.matchMedia && matchMedia("(display-mode: standalone)").matches),
@@ -1024,7 +1034,7 @@ td small.unter { display: block; font-size: 13px; color: var(--muted); font-weig
     return z.join("; ");
   }
   function kurzText(e) {
-    if (e.typ === "fahrt") return "Fahrt" + ([e.von, e.nach].some(Boolean) ? " " + [e.von, e.nach].filter(Boolean).join(" → ") : "") + (e.km != null ? ", " + km(e.km) + " km" : "") + (e.preis != null ? ", " + euro(e.preis) + (e.preis_info ? " (" + e.preis_info + ")" : "") : "") + (e.zahlart ? " " + (ZAHLART_NAME[e.zahlart] || e.zahlart) : "") + (e.trinkgeld ? ", +" + euro(e.trinkgeld) + " Trinkgeld" : "") + (e.text ? " – " + e.text : "");
+    if (e.typ === "fahrt") return (e.art === "Stadtfahrt" ? e.art : "Fahrt") + ([e.von, e.nach].some(Boolean) ? " " + [e.von, e.nach].filter(Boolean).join(" → ") : "") + (e.km != null ? ", " + km(e.km) + " km" : "") + (e.preis != null ? ", " + euro(e.preis) + (e.preis_info ? " (" + e.preis_info + ")" : "") : "") + (e.zahlart ? " " + (ZAHLART_NAME[e.zahlart] || e.zahlart) : "") + (e.trinkgeld ? ", +" + euro(e.trinkgeld) + " Trinkgeld" : "") + (e.text ? " – " + e.text : "");
     if (e.typ === "ausgabe") return (e.kategorie || "Ausgabe") + (e.was ? " (" + e.was + ")" : "") + (e.betrag != null ? " " + euro(e.betrag) : "") + (e.liter != null ? ", " + zahlF.format(e.liter) + " l" : "") + (e.km_stand != null ? ", km-Stand " + km(e.km_stand) : "") + (e.beleg ? ", mit Beleg" : "");
     if (e.typ === "pause") return "Pause" + (e.dauer_min != null ? " " + e.dauer_min + " min" : "");
     if (e.typ === "kassa") return (e.was === "Wechselgeld" ? "Wechselgeld " : "Kassa gezählt ") + euro(e.betrag);
@@ -1073,6 +1083,45 @@ td small.unter { display: block; font-size: 13px; color: var(--muted); font-weig
     }
     return r;
   }
+  // Martins Auswahl (19.12.): 1. Gmunden, 2. Umgebung, dann Stadtfahrt; dahinter Orte der Gegend
+  const ORTE_FEST = ["Gmunden", "Umgebung", "Stadtfahrt"];
+  const ORTE = ["Altmünster", "Laakirchen", "Ohlsdorf", "Pinsdorf", "Vorchdorf", "Neukirchen", "Regau", "Gschwandt", "Scharnstein", "Traunkirchen", "Ebensee", "Attnang-Puchheim", "Vöcklabruck", "Kirchham", "Gmundnerberg", "Bahnhof Gmunden", "Bad Ischl", "Wels", "Linz", "Salzburg", "Hallstatt", "Flughafen Linz", "Flughafen Salzburg"];
+  const istOrt = (x) => [...ORTE_FEST, ...ORTE, "Bahnhof"].some((o) => o.toLowerCase() === String(x).trim().toLowerCase());
+  // „Gmunden – Laakirchen – Gmunden“ → Stücke; Attnang-Puchheim bleibt ganz
+  function streckeStuecke(text) {
+    const schutz = String(text || "").replace(/attnang-puchheim/gi, (m) => m.replace("-", "\u2060"));
+    return schutz.split(/\s*[–—>→]+\s*|\s+-+\s+|-(?=\p{Lu})|\s+(?:nach|bis)\s+/u).map((x) => x.replace(/\u2060/g, "-").trim()).filter(Boolean);
+  }
+  // → von „Gmunden“ nach „Laakirchen – Gmunden“ (Rundfahrt bleibt sichtbar); „Stadtfahrt“ ist kein Ort, sondern die Art
+  function streckeTeilen(text) {
+    const alle = streckeStuecke(text), teile = alle.filter((x) => !/^stadtfahrt$/i.test(x));
+    const r = alle.length > teile.length ? { art: "Stadtfahrt" } : {};
+    if (teile.length === 1) r.nach = teile[0];
+    else if (teile.length) { r.von = teile[0]; r.nach = teile.slice(1).join(" – "); }
+    return r;
+  }
+  // „Fahrt Gmunden – Altmünster 18 Euro bar“: Strecke mit Strich, ohne „von … nach“. Ein einzelnes Wort gilt nur, wenn es ein bekannter Ort ist.
+  function streckeAusText(text) {
+    const rest = String(text).replace(/^\s*(?:[\p{L}]*fahrt|transfer|tour)(?![\p{L}])[\s:,]*/iu, "")
+      .split(/\s*[,;(]|\s+(?=\d|(?:für|um|mit|bar|karte|plus|und|auf\s+rechnung|per\s+rechnung|rechnung)(?![\p{L}]))|\.\s|\.$/iu)[0].trim();
+    const teile = streckeStuecke(rest);
+    if (teile.length < 2 && !istOrt(rest)) return null;
+    if (teile.some((x) => !/^\p{L}/u.test(x) || x.length > 40)) return null;
+    return streckeTeilen(rest);
+  }
+  // „24. Dezember“, „24.12.“, „26.12.2026“ → Datum (ohne Jahr: das nächste); eine Uhrzeit wie „8.10 Uhr“ ist keines
+  function datumAusText(text) {
+    const MON = ["jän", "feb", "mär", "apr", "mai", "jun", "jul", "aug", "sep", "okt", "nov", "dez"];
+    const m = text.match(/(?<![\d.:,])(\d{1,2})\.\s?(\d{1,2})\.(?:\s?(\d{4}))?(?!\d|\s*uhr)/i) ||
+      text.match(/(?<![\d.:,])(\d{1,2})\.?\s*(jänner|januar|feber|februar|märz|april|mai|juni|juli|august|september|oktober|november|dezember)(?:\s+(\d{4}))?(?![\p{L}\d])/iu);
+    if (!m) return null;
+    const mo = /^\d/.test(m[2]) ? +m[2] : MON.indexOf(m[2].toLowerCase().replace("jan", "jän").slice(0, 3)) + 1, tag = +m[1];
+    const iso = (j) => { const d = new Date(j, mo - 1, tag); return d.getMonth() === mo - 1 && d.getDate() === tag ? isoDatum(d) : null; };
+    const jahr = +S.heute.slice(0, 4);
+    const datum = m[3] ? iso(+m[3]) : iso(jahr) >= S.heute ? iso(jahr) : iso(jahr + 1);
+    return datum && mo >= 1 ? { datum, gefunden: m[0] } : null;
+  }
+
   function lokalVerstehen(text) {
     text = zahlwoerter(ohneSchlusswort(text));
     const t = text.toLowerCase();
@@ -1103,8 +1152,9 @@ td small.unter { display: block; font-size: 13px; color: var(--muted); font-weig
     const gross = (text.match(/\d{1,3}(?:[.\s]\d{3})+|\d{4,7}/g) || []).map(zahlAus).filter((v) => v >= 1000);
     const stand = standM ? zahlAus(standM[1]) : (gross.length ? Math.max(...gross) : null);
     const z = zeit || jetztHM();
-    const fahrt = () => ({ typ: "fahrt", zeit: z, von: vn && vn[1] ? vn[1].trim() : null, nach: vn ? vn[2].trim() : null, km: kmM ? zahlAus(kmM[1]) : null, preis: betrag, zahlart, trinkgeld: tgWert,
-      art: /flughafen|airport/.test(t) ? "Flughafen" : /kranken|arzt|spital|klinikum|dialyse|bestrahlung/.test(t) ? "Krankenfahrt" : /bote|paket|dokument|lieferung/.test(t) ? "Botenfahrt" : null });
+    const strich = vn ? null : streckeAusText(text);
+    const fahrt = () => ({ typ: "fahrt", zeit: z, von: vn && vn[1] ? vn[1].trim() : strich?.von || null, nach: vn ? vn[2].trim() : strich?.nach || null, km: kmM ? zahlAus(kmM[1]) : null, preis: betrag, zahlart, trinkgeld: tgWert,
+      art: /flughafen|airport/.test(t) ? "Flughafen" : /kranken|arzt|spital|klinikum|dialyse|bestrahlung/.test(t) ? "Krankenfahrt" : /bote|paket|dokument|lieferung/.test(t) ? "Botenfahrt" : /stadtfahrt/.test(t) ? "Stadtfahrt" : null });
     const AUSGABE_WORT = /tank|diesel|benzin|service|werkstatt|ölwechsel|pickerl|inspektion|reparatur|reifen|wasch|staubsaug|zubehör|gekauft|einkauf|bestellt|park|maut|vignette|versicherung|telefon|handyrechnung|büro|ausgabe|kosten/;
     // Das erste Wort entscheidet zuerst: „Fahrt vom Parkhotel …“ ist eine Fahrt, keine Parkgebühr (30.11.)
     const fahrtVorn = /^\s*(?:\w*fahrt|transfer|tour)\b/.test(t);
@@ -1122,8 +1172,10 @@ td small.unter { display: block; font-size: 13px; color: var(--muted); font-weig
       else if (/morgen/.test(t)) datum = plusTage(S.heute, 1);
       const tage = ["sonntag", "montag", "dienstag", "mittwoch", "donnerstag", "freitag", "samstag"];
       tage.forEach((w, i) => { if (t.includes(w)) { let d = S.heute; for (let k = 1; k <= 7; k++) { d = plusTage(S.heute, k); if (ausIso(d).getDay() === i) break; } datum = d; } });
+      const genannt = datumAusText(text);
+      if (genannt) datum = genannt.datum;
       // Titel ohne Datum- und Zeitwörter: „Termin morgen um 5:00 Flughafen abholen“ → „Flughafen abholen“
-      const titel = text
+      const titel = (genannt ? text.replace(genannt.gefunden, " ") : text)
         .replace(/^(termin|erinnerung|erinnere mich)[:,\s]*/i, "")
         .replace(/(^|[\s,])(heute|übermorgen|morgen|am|um|ab|gegen)(?=[\s,.]|$)/gi, "$1 ")
         .replace(/\b(montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag)\b/gi, " ")
@@ -1404,6 +1456,111 @@ Regeln:
     }
   }
 
+  /* ---------- Vorschläge zum Antippen (Martin 19.12.: „bei Text sollte immer ein paar Auswahlmöglichkeiten stehen, die ich anklicken kann“) ----------
+     Antippen hängt den Vorschlag ans Feld an; noch einmal antippen nimmt ihn wieder weg. Eigene häufige Orte und Notizen rücken von selbst vor. */
+  const CHIP_TEXTE = {
+    notiz: ["Stammgast", "Vorbestellt", "Wartezeit", "Gepäck", "Rollator"],
+    merkzettel: ["Privatfahrt", "Leerfahrt", "Stammgast", "Vorbestellung", "Auto gewaschen"],
+    ausgabe: ["Vignette", "Autowäsche", "Parkgebühr", "Scheibenreiniger", "Autozubehör"],
+    vorfall: ["Schirm liegen gelassen", "Handy liegen gelassen", "Fahrgast nicht erschienen", "Kratzer am Auto", "Polizeikontrolle"],
+    termin: ["Abholung", "Bahnhof Gmunden", "Gmundnerberg", "Flughafen Linz", "Flughafen Salzburg"],
+  };
+  const CHIP_TRENNER = { strecke: " – ", ziel: " – ", ort: null, frei: " " }; // null: ersetzt den Inhalt; alles andere: Komma
+  const trenner = (art) => (art in CHIP_TRENNER ? CHIP_TRENNER[art] : ", ");
+  const gleich = (a, b) => String(a).trim().toLowerCase() === String(b).trim().toLowerCase();
+  const eigene = { orte: [], notiz: [], merkzettel: [], ausgabe: [], vorfall: [], termin: [] };
+  // Was Martin selbst oft einträgt: Orte ab dem ersten Mal, wenn bekannt, sonst ab zweimal; andere Texte ab zweimal
+  function eigeneZaehlen(tage) {
+    const z = { orte: new Map(), notiz: new Map(), merkzettel: new Map(), ausgabe: new Map(), vorfall: new Map() };
+    const plus = (m, x) => { const w = String(x || "").trim(); if (!w || w.length > 40 || !/\p{L}/u.test(w)) return; const k = w.toLowerCase(), a = m.get(k) || { w, n: 0 }; a.n++; m.set(k, a); };
+    for (const t of tage) for (const e of t?.eintraege || []) {
+      if (e.typ === "fahrt") { [...streckeStuecke(e.von), ...streckeStuecke(e.nach)].forEach((x) => plus(z.orte, x)); String(e.text || "").split(",").forEach((x) => plus(z.notiz, x)); }
+      else if (e.typ === "notiz") plus(z.merkzettel, e.text);
+      else if (e.typ === "ausgabe") plus(z.ausgabe, e.was);
+      else if (e.typ === "vorkommnis") plus(z.vorfall, e.text);
+    }
+    for (const [k, m] of Object.entries(z)) eigene[k] = [...m.values()].filter((a) => a.n >= 2 || (k === "orte" && istOrt(a.w))).sort((a, b) => b.n - a.n).map((a) => ORTE.find((o) => gleich(o, a.w)) || a.w);
+  }
+  async function eigeneLaden() {
+    try { eigeneZaehlen((await S.db.collection("tage").where("datum", ">=", plusTage(S.heute, -120)).get()).docs.map((d) => d.data())); chipsAuffrischen(); } catch {}
+  }
+  const ohneDoppelte = (l) => l.filter((x, i) => l.findIndex((y) => gleich(x, y)) === i);
+  const orteListe = (wieviele) => ohneDoppelte([...eigene.orte, ...ORTE]).filter((x) => !ORTE_FEST.some((f) => gleich(f, x))).slice(0, wieviele);
+  const stueckeVon = (art, wert) => (trenner(art) === " – " ? streckeStuecke(wert) : trenner(art) === null ? [String(wert).trim()] : String(wert).split(",").map((x) => x.trim())).filter(Boolean);
+  function chipListe(art, wert) {
+    if (art === "strecke") return [...ORTE_FEST, ...orteListe(6)];
+    if (art === "ziel") return ["Gmunden", "Umgebung", ...orteListe(6)];
+    if (art === "ort") return ["Gmunden", "Umgebung", "Bahnhof Gmunden", ...orteListe(4).filter((x) => x !== "Bahnhof Gmunden").slice(0, 3)];
+    if (art === "frei") return freiListe(wert);
+    return ohneDoppelte([...(eigene[art] || []).slice(0, 3), ...CHIP_TEXTE[art]]).slice(0, 7);
+  }
+  // Großes Textfeld: die Vorschläge gehen mit dem Satz mit
+  function freiListe(wert) {
+    const t = String(wert).trim(), k = t.toLowerCase(), zahl = /\d$/.test(t), hat = (re) => re.test(k);
+    if (!t) return ["Gmunden", "Umgebung", "Stadtfahrt", "Getankt", "Pause", "km-Stand", "Termin", S.tag?.beginn && !S.tag?.ende ? "Tagesende" : "Tagesbeginn"];
+    if (hat(/^termin/)) {
+      if (zahl) return ["Uhr"];
+      const tag = hat(/heute|morgen|\w+tag\b|\d\.|jänner|februar|märz|april|\bmai\b|juni|juli|august|september|oktober|november|dezember/);
+      return [...(tag ? [] : ["heute", "morgen", "übermorgen"]), ...["Bahnhof Gmunden", "Gmundnerberg", "Flughafen Linz", "Flughafen Salzburg", "abholen"].filter((x) => !k.includes(x.toLowerCase()))];
+    }
+    if (hat(/^(getankt|tanken)/)) {
+      if (zahl) return [...(hat(/liter/) ? [] : ["Liter"]), ...(hat(/euro/) ? [] : ["Euro"])];
+      return [...(hat(/\bbar\b|karte/) ? [] : ["bar", "mit Karte"]), ...(hat(/stand/) ? [] : ["km-Stand"])];
+    }
+    if (hat(/^pause/)) return zahl ? ["Minuten", "Stunden"] : hat(/minuten|stunde/) ? [] : ["15 Minuten", "30 Minuten", "45 Minuten", "1 Stunde"];
+    if (hat(/^(tagesbeginn|tagesende|schicht|feierabend)/)) return hat(/stand/) ? [] : ["km-Stand"];
+    if (hat(/^(km-stand|kilometerstand)/)) return [];
+    if (zahl) return [...(hat(/euro|€/) ? [] : ["Euro"]), ...(hat(/kilometer|\bkm\b/) ? [] : ["Kilometer"])];
+    if (hat(/euro|€/)) return [...(hat(/\bbar\b|karte|rechnung/) ? [] : ["bar", "mit Karte", "auf Rechnung"]), ...(hat(/trinkgeld/) ? [] : ["1 Euro Trinkgeld", "2 Euro Trinkgeld", "5 Euro Trinkgeld"])];
+    return ["Gmunden", "Umgebung", ...orteListe(5), "9 Euro", "15 Euro", "20 Euro"];
+  }
+  // Neuer Feldinhalt nach dem Antippen
+  function chipWert(art, wert, chip) {
+    const alt = String(wert || "").trim();
+    if (art === "frei") {
+      const ort = gleich(chip, "Gmunden") || gleich(chip, "Umgebung") || ORTE.concat(eigene.orte).some((o) => gleich(o, chip));
+      if (!alt) return (ort ? "Fahrt " : "") + chip + " ";
+      if (ort && !/^termin/i.test(alt)) {
+        const letzt = streckeStuecke(alt.replace(/^\s*[\p{L}]*fahrt(?![\p{L}])\s*/iu, "")).pop();
+        if (letzt && gleich(letzt, chip)) return alt.slice(0, alt.length - chip.length).replace(/[\s–-]+$/, "") + " "; // noch einmal angetippt: wieder weg
+        return alt + (/(^|\s)(fahrt|stadtfahrt|nach|von|vom|ab|bis|–|-)$/i.test(alt) ? " " : " – ") + chip + " ";
+      }
+      return alt + " " + chip + " ";
+    }
+    const tr = trenner(art);
+    if (tr === null) return gleich(alt, chip) ? "" : chip;
+    const teile = stueckeVon(art, alt);
+    if (tr === " – ") { if (teile.length && gleich(teile[teile.length - 1], chip)) teile.pop(); else teile.push(chip); return teile.join(tr); }
+    const i = teile.findIndex((x) => gleich(x, chip));
+    if (i >= 0) teile.splice(i, 1); else teile.push(chip);
+    return teile.join(tr);
+  }
+  function chipsHtml(art, wert) {
+    const teile = art === "frei" ? [] : stueckeVon(art, wert), strich = trenner(art) === " – ";
+    return chipListe(art, wert).map((c) => {
+      const an = strich ? teile.length > 0 && gleich(teile[teile.length - 1], c) : teile.some((x) => gleich(x, c));
+      return '<button type="button" class="chip" data-chip="' + esc(c) + '"' + (art === "frei" ? "" : ' aria-pressed="' + an + '"') + ">" + esc(c) + "</button>";
+    }).join("");
+  }
+  function chipsAuffrischen(nur) {
+    document.querySelectorAll("[data-chips]").forEach((el) => {
+      if (nur && el.dataset.ziel !== nur) return;
+      const feld = document.getElementById(el.dataset.ziel); if (!feld) return;
+      const html = chipsHtml(el.dataset.chips, feld.value);
+      if (el.dataset.stand !== html) { el.innerHTML = html; el.dataset.stand = html; }
+    });
+  }
+  function chipAntippen(knopf) {
+    const reihe = knopf.closest("[data-chips]"), feld = document.getElementById(reihe.dataset.ziel); if (!feld) return;
+    const art = reihe.dataset.chips, chip = knopf.dataset.chip;
+    if (art === "frei" && S.dict?.active()) { Promise.resolve(S.dict.stop()).catch(() => {}).then(() => { feld.value = chipWert(art, feld.value, chip); }); return; }
+    feld.value = chipWert(art, feld.value, chip);
+    chipsAuffrischen(feld.id);
+    // Danach fehlt eine Zahl: gleich die Tastatur zeigen
+    if (art === "frei" && /^(km-Stand|Getankt)$/.test(chip)) feld.focus();
+    if (document.activeElement === feld) { try { feld.setSelectionRange(feld.value.length, feld.value.length); } catch {} }
+  }
+
   /* ---------- Fahrt über das Formular (Martin 18.12.: „button fahrt … mit umsatz, kilometer, strecke, notiz“) ---------- */
   function fahrtFormAuf(auf) {
     $("#fahrt-form").hidden = !auf;
@@ -1411,15 +1568,8 @@ Regeln:
     if (!auf) return;
     $("#ff-kopf").textContent = "Neue Fahrt · " + (S.tagId === S.heute ? "heute" : datumKurz(S.tagId));
     $("#ff-zeit").value = jetztHM();
+    chipsAuffrischen();
     $("#ff-preis").focus();
-  }
-  // „Gmunden – Laakirchen – Gmunden“ → von „Gmunden“ nach „Laakirchen – Gmunden“ (Rundfahrt bleibt sichtbar); Attnang-Puchheim bleibt ganz
-  function streckeTeilen(text) {
-    const schutz = String(text || "").replace(/attnang-puchheim/gi, (m) => m.replace("-", "\u2060"));
-    const teile = schutz.split(/\s*[–—>→]+\s*|\s+-+\s+|-(?=\p{Lu})|\s+(?:nach|bis)\s+/u).map((x) => x.replace(/\u2060/g, "-").trim()).filter(Boolean);
-    if (!teile.length) return {};
-    if (teile.length === 1) return { nach: teile[0] };
-    return { von: teile[0], nach: teile.slice(1).join(" – ") };
   }
   window.__streckeTeilen = streckeTeilen;
   async function fahrtEintragen() {
@@ -1705,13 +1855,13 @@ Regeln:
       let titel = "", info = [], betrag = "", minus = false, klasse = "", marker = "";
       if (e.typ === "beginn" || e.typ === "ende") { klasse = " rand"; titel = e.typ === "beginn" ? "Tagesbeginn" : "Tagesende"; if (e.km_stand != null) info.push("km-Stand " + km(e.km_stand)); }
       else if (e.typ === "fahrt") {
-        titel = [e.von, e.nach].filter(Boolean).map(esc).join(" → ") || "Fahrt";
+        titel = [e.von, e.nach].filter(Boolean).map(esc).join(" → ") || esc(e.art || "Fahrt");
         if (e.km != null) info.push(km(e.km) + " km");
         if (e.zahlart) info.push(esc(ZAHLART_NAME[e.zahlart] || e.zahlart));
         if (e.trinkgeld) info.push("+" + euro(e.trinkgeld) + " Trinkgeld");
         if (e.preis_info) info.push(esc(e.preis_info));
         if (e.text) info.push(esc(e.text));
-        if (e.art) marker = e.art;
+        if (e.art && (e.von || e.nach)) marker = e.art;
         betrag = e.preis != null ? euro(e.preis) : "";
       } else if (e.typ === "ausgabe") {
         titel = esc(e.kategorie || "Ausgabe"); minus = true;
@@ -1775,13 +1925,13 @@ Regeln:
   const FELDER = {
     beginn: [["zeit", "Uhrzeit", "time"], ["km_stand", "km-Stand", "zahl"]],
     ende: [["zeit", "Uhrzeit", "time"], ["km_stand", "km-Stand", "zahl"]],
-    fahrt: [["zeit", "Uhrzeit", "time"], ["preis", "Fahrpreis €", "zahl"], ["von", "Von", "text"], ["nach", "Nach", "text"], ["km", "Strecke km", "zahl"], ["zahlart", "Zahlart", "zahlart"], ["trinkgeld", "Trinkgeld €", "zahl"], ["art", "Art", "art"], ["text", "Notiz", "breit"]],
-    ausgabe: [["zeit", "Uhrzeit", "time"], ["betrag", "Betrag €", "zahl"], ["kategorie", "Wofür", "katAusgabe"], ["was", "Was genau", "text"], ["liter", "Liter", "zahl"], ["km_stand", "km-Stand", "zahl"], ["zahlart", "Zahlart", "zahlart"]],
+    fahrt: [["zeit", "Uhrzeit", "time"], ["preis", "Fahrpreis €", "zahl"], ["von", "Von", "breit"], ["nach", "Nach", "breit"], ["km", "Strecke km", "zahl"], ["zahlart", "Zahlart", "zahlart"], ["trinkgeld", "Trinkgeld €", "zahl"], ["art", "Art", "art"], ["text", "Notiz", "breit"]],
+    ausgabe: [["zeit", "Uhrzeit", "time"], ["betrag", "Betrag €", "zahl"], ["kategorie", "Wofür", "katAusgabe"], ["was", "Was genau", "breit"], ["liter", "Liter", "zahl"], ["km_stand", "km-Stand", "zahl"], ["zahlart", "Zahlart", "zahlart"]],
     pause: [["zeit", "Uhrzeit", "time"], ["dauer_min", "Dauer min", "zahl"]],
     kmstand: [["zeit", "Uhrzeit", "time"], ["km_stand", "km-Stand", "zahl"]],
     vorkommnis: [["zeit", "Uhrzeit", "time"], ["kategorie", "Art", "katVorfall"], ["text", "Was ist passiert", "breit"], ["km_stand", "km-Stand", "zahl"]],
     notiz: [["zeit", "Uhrzeit", "time"], ["text", "Notiz", "breit"]],
-    termin: [["datum", "Datum", "date"], ["zeit", "Uhrzeit", "time"], ["titel", "Was", "breit"], ["ort", "Ort", "text"], ["dauer_min", "Dauer min", "zahl"], ["erinnerungen", "Erinnern (min vorher)", "liste"], ["notiz", "Notiz", "breit"]],
+    termin: [["datum", "Datum", "date"], ["zeit", "Uhrzeit", "time"], ["titel", "Was", "breit"], ["ort", "Ort", "breit"], ["dauer_min", "Dauer min", "zahl"], ["erinnerungen", "Erinnern (min vorher)", "liste"], ["notiz", "Notiz", "breit"]],
   };
   const AUSWAHL = {
     zahlart: [["", "–"], ...ZAHLARTEN.map((z) => [z, ZAHLART_NAME[z]])],
@@ -1789,6 +1939,7 @@ Regeln:
     katAusgabe: KAT_AUSGABE.map((x) => [x, x]),
     katVorfall: KAT_VORFALL.map((x) => [x, x]),
   };
+  const CHIP_FELDER = { "fahrt.von": "ort", "fahrt.nach": "ziel", "fahrt.text": "notiz", "ausgabe.was": "ausgabe", "vorkommnis.text": "vorfall", "notiz.text": "merkzettel", "termin.titel": "termin", "termin.ort": "ort", "termin.notiz": "notiz" };
   function bearbeitenHtml(e, typ) {
     const felder = FELDER[typ] || FELDER.notiz;
     const html = felder.map(([f, name, art]) => {
@@ -1801,7 +1952,8 @@ Regeln:
       else if (art === "zahl") inp = '<input id="' + fid + '" data-feld="' + f + '" inputmode="decimal" value="' + esc(v === "" ? "" : String(v).replace(".", ",")) + '">';
       else if (art === "liste") inp = '<input id="' + fid + '" data-feld="' + f + '" inputmode="numeric" value="' + esc(Array.isArray(v) ? v.join(", ") : v) + '">';
       else inp = '<input id="' + fid + '" data-feld="' + f + '" type="text" value="' + esc(v) + '">';
-      return '<label class="feld' + (art === "breit" ? " breit" : "") + '"><span>' + name + "</span>" + inp + "</label>";
+      return '<label class="feld' + (art === "breit" ? " breit" : "") + '"><span>' + name + "</span>" + inp + "</label>" +
+        (CHIP_FELDER[typ + "." + f] ? '<div class="chips" data-chips="' + CHIP_FELDER[typ + "." + f] + '" data-ziel="' + fid + '" role="group" aria-label="Vorschläge für ' + name + '">' + chipsHtml(CHIP_FELDER[typ + "." + f], String(v)) + "</div>" : "");
     }).join("");
     let beleg = "";
     if (e.beleg?.id) {
@@ -2292,6 +2444,7 @@ Nichts erfinden. Keine Aussagen über Tarife, Steuern oder Recht.`;
     S.subOffen?.();
     S.subOffen = S.db.collection("tage").where("datum", ">=", plusTage(S.heute, -1)).onSnapshot((snap) => {
       S.offen = new Map(snap.docs.map((d) => [d.id, d.data()]));
+      eigeneLaden();
       if (S.folgen) waehleTag(aktiverTag(), true); else zeigeTag();
     }, () => {});
     S.subTermine?.();
@@ -2397,6 +2550,14 @@ Nichts erfinden. Keine Aussagen über Tarife, Steuern oder Recht.`;
   $("#excel").addEventListener("click", speichereExcel);
   $("#belege-zip").addEventListener("click", speichereBelegeZip);
   $("#beleg-knopf").addEventListener("click", () => $("#beleg-datei").click());
+  document.addEventListener("click", (ev) => { const c = ev.target.closest?.(".chip"); if (c) chipAntippen(c); });
+  document.addEventListener("mousedown", (ev) => { if (ev.target.closest?.(".chip")) ev.preventDefault(); }); // Schreibmarke und Tastatur bleiben, wie sie sind
+  document.addEventListener("input", (ev) => { if (ev.target.id) chipsAuffrischen(ev.target.id); });
+  { // Das große Feld wird auch vom Sprechen befüllt: die Vorschläge gehen dann mit
+    const feld = $("#eingabe"), v = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value");
+    Object.defineProperty(feld, "value", { configurable: true, get() { return v.get.call(feld); }, set(x) { v.set.call(feld, x); chipsAuffrischen("eingabe"); } });
+  }
+  chipsAuffrischen();
   $("#fahrt-knopf").addEventListener("click", () => fahrtFormAuf($("#fahrt-form").hidden));
   $("#ff-abbrechen").addEventListener("click", () => fahrtFormAuf(false));
   $("#ff-eintragen").addEventListener("click", () => fahrtEintragen());
