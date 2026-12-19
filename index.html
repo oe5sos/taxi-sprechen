@@ -13,7 +13,7 @@
 (() => {
   "use strict";
   // Immer die neueste Fassung: GitHub Pages lässt die Seite bis zu 10 min im Zwischenspeicher (25.11.).
-  const BAU = "7cd9bd82a3";
+  const BAU = "26cc0656dd";
   function neuesteFassung() {
     try {
       fetch("version.json?t=" + Date.now(), { cache: "no-store" }).then((r) => r.json()).then((j) => {
@@ -477,6 +477,8 @@ label.pille-mic { cursor: pointer; user-select: none; -webkit-user-select: none;
 .pille-mic[aria-pressed="true"]::before { content: ""; width: 10px; height: 10px; border-radius: 50%; background: currentColor; }
 @media (prefers-reduced-motion: no-preference) { .pille-mic[aria-pressed="true"]::before { animation: puls 1s ease-in-out infinite; } }
 @keyframes puls { 50% { opacity: .25; } }
+.km-hinweis { grid-column: 1 / -1; margin: 0; font-size: 15px; color: var(--muted); }
+.km-hinweis .chip:not([hidden]) { display: block; margin-top: 8px; }
 .mic-hinweis { margin: 0; background: var(--amber-soft); border-radius: 10px; padding: 10px 12px; font-size: 15px; }
 .beleg-datei { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
 .beleg-bild { display: block; max-width: 100%; max-height: 240px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); cursor: zoom-in; }
@@ -701,9 +703,10 @@ td small.unter { display: block; font-size: 13px; color: var(--muted); font-weig
         <p class="ff-kopf" id="ff-kopf">Neue Fahrt</p>
         <div class="felder">
           <label class="feld"><span>Umsatz €</span><input id="ff-preis" inputmode="decimal" placeholder="z. B. 20"></label>
-          <label class="feld"><span>Kilometer</span><input id="ff-km" inputmode="decimal" placeholder="z. B. 19"></label>
+          <label class="feld"><span>km hin und zurück</span><input id="ff-km" inputmode="decimal" placeholder="z. B. 18"></label>
           <label class="feld breit"><span>Strecke</span><input id="ff-strecke" type="text" placeholder="z. B. Gmunden – Laakirchen" autocapitalize="words"></label>
           <div class="chips" data-chips="strecke" data-ziel="ff-strecke" role="group" aria-label="Vorschläge für die Strecke"></div>
+          <p class="km-hinweis" id="ff-kmhinweis" aria-live="polite" hidden><span></span> <button type="button" class="chip" id="ff-kmknopf" hidden></button></p>
           <label class="feld"><span>Zahlart</span><select id="ff-zahlart"><option value="bar">bar</option><option value="karte">Karte</option><option value="rechnung">Rechnung</option><option value="überweisung">Überweisung</option></select></label>
           <label class="feld"><span>Uhrzeit</span><input id="ff-zeit" type="time"></label>
           <label class="feld breit"><span>Notiz</span><input id="ff-notiz" type="text" placeholder="z. B. Stammgast, Gepäck"></label>
@@ -758,9 +761,9 @@ td small.unter { display: block; font-size: 13px; color: var(--muted); font-weig
         <div class="wert"><b id="m-fahrten">–</b><span>Fahrten</span></div>
         <div class="wert"><b id="m-jefahrt">–</b><span>€ je Fahrt</span></div>
         <div class="wert"><b id="m-eurstd">–</b><span>€ je Stunde</span></div>
-        <div class="wert"><b id="m-besetzt">–</b><span>Besetzt-km</span></div>
-        <div class="wert"><b id="m-leer">–</b><span>Leer-km</span></div>
-        <div class="wert"><b id="m-eurbesetzt">–</b><span>€ je Besetzt-km</span></div>
+        <div class="wert"><b id="m-besetzt">–</b><span>Fahrt-km</span></div>
+        <div class="wert"><b id="m-leer">–</b><span>km ohne Fahrt</span></div>
+        <div class="wert"><b id="m-eurbesetzt">–</b><span>€ je Fahrt-km</span></div>
         <div class="wert"><b id="m-bar">–</b><span>bar</span></div>
         <div class="wert"><b id="m-karte">–</b><span>Karte / Rechn.</span></div>
         <div class="wert"><b id="m-trinkgeld">–</b><span>Trinkgeld</span></div>
@@ -813,7 +816,7 @@ td small.unter { display: block; font-size: 13px; color: var(--muted); font-weig
         <div class="wert"><b id="mm-trinkgeld">–</b><span>Trinkgeld</span></div>
         <div class="wert"><b id="mm-ausgaben">–</b><span>Ausgaben</span></div>
         <div class="wert"><b id="mm-ergebnis">–</b><span>Einnahmen − Ausg.</span></div>
-        <div class="wert"><b id="mm-leer">–</b><span>Leer-km</span></div>
+        <div class="wert"><b id="mm-leer">–</b><span>km ohne Fahrt</span></div>
         <div class="wert"><b id="mm-verbrauch">–</b><span>l / 100 km</span></div>
         <div class="wert"><b id="mm-eurkm">–</b><span>€ je km</span></div>
         <div class="wert"><b id="mm-eurstd">–</b><span>€ je Stunde</span></div>
@@ -899,7 +902,7 @@ td small.unter { display: block; font-size: 13px; color: var(--muted); font-weig
   const ZAHLART_NAME = { bar: "bar", karte: "Karte", rechnung: "Rechnung", "überweisung": "Überweisung" };
 
   /* ---------- Ablaufprotokoll (nur Abläufe, keine gesprochenen Inhalte) ---------- */
-  const FASSUNG = "App 19.12. 12:05";
+  const FASSUNG = "App 19.12. 14:58";
   const D = {
     id: "d-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), fassung: FASSUNG, start: new Date().toISOString(),
     ua: navigator.userAgent, vollbild: !!navigator.standalone || (window.matchMedia && matchMedia("(display-mode: standalone)").matches),
@@ -1125,7 +1128,7 @@ td small.unter { display: block; font-size: 13px; color: var(--muted); font-weig
     return z.join("; ");
   }
   function kurzText(e) {
-    if (e.typ === "fahrt") return (e.art === "Stadtfahrt" ? e.art : "Fahrt") + ([e.von, e.nach].some(Boolean) ? " " + [e.von, e.nach].filter(Boolean).join(" → ") : "") + (e.km != null ? ", " + km(e.km) + " km" : "") + (e.preis != null ? ", " + euro(e.preis) + (e.preis_info ? " (" + e.preis_info + ")" : "") : "") + (e.zahlart ? " " + (ZAHLART_NAME[e.zahlart] || e.zahlart) : "") + (e.trinkgeld ? ", +" + euro(e.trinkgeld) + " Trinkgeld" : "") + (e.text ? " – " + e.text : "");
+    if (e.typ === "fahrt") return (e.art === "Stadtfahrt" ? e.art : "Fahrt") + ([e.von, e.nach].some(Boolean) ? " " + [e.von, e.nach].filter(Boolean).join(" → ") : "") + (e.km != null ? ", " + km(e.km) + " km" + (e.km_info ? " (" + (e.km_info === "berechnet" ? "hin und zurück" : e.km_info) + ")" : "") : "") + (e.preis != null ? ", " + euro(e.preis) + (e.preis_info ? " (" + e.preis_info + ")" : "") : "") + (e.zahlart ? " " + (ZAHLART_NAME[e.zahlart] || e.zahlart) : "") + (e.trinkgeld ? ", +" + euro(e.trinkgeld) + " Trinkgeld" : "") + (e.text ? " – " + e.text : "");
     if (e.typ === "ausgabe") return (e.kategorie || "Ausgabe") + (e.was ? " (" + e.was + ")" : "") + (e.betrag != null ? " " + euro(e.betrag) : "") + (e.liter != null ? ", " + zahlF.format(e.liter) + " l" : "") + (e.km_stand != null ? ", km-Stand " + km(e.km_stand) : "") + (e.beleg ? ", mit Beleg" : "");
     if (e.typ === "pause") return "Pause" + (e.dauer_min != null ? " " + e.dauer_min + " min" : "");
     if (e.typ === "kassa") return (e.was === "Wechselgeld" ? "Wechselgeld " : "Kassa gezählt ") + euro(e.betrag);
@@ -1371,7 +1374,7 @@ Regeln:
   }
 
   const ZAHLFELDER = ["km_stand", "km", "preis", "trinkgeld", "betrag", "liter", "dauer_min"];
-  const TEXTFELDER = ["von", "nach", "art", "kategorie", "was", "text", "titel", "ort", "notiz", "preis_info"];
+  const TEXTFELDER = ["von", "nach", "art", "kategorie", "was", "text", "titel", "ort", "notiz", "preis_info", "km_info"];
   function bereinigeFelder(f) {
     const r = {};
     for (const k of ZAHLFELDER) if (k in f) r[k] = n(f[k]);
@@ -1518,6 +1521,7 @@ Regeln:
       const e = t.eintraege.find((x) => x.id === a.id);
       if (!e) return null;
       if ("preis" in f && !("preis_info" in f) && n(f.preis) !== n(e.preis)) delete e.preis_info;
+      if ("km" in f && !("km_info" in f) && n(f.km) !== n(e.km)) delete e.km_info;
       for (const [k, v] of Object.entries(f)) { if (v == null) delete e[k]; else e[k] = v; }
       if (a.beleg) e.beleg = a.beleg;
       sortiere(t);
@@ -1554,7 +1558,7 @@ Regeln:
     feld.blur();
     try {
       const v = await verstehen(text);
-      const aktionen = richtpreiseSetzen(anBelegHaengen(v.aktionen, text)), quelle = v.quelle;
+      const aktionen = richtpreiseSetzen(hinUndZurueckSetzen(anBelegHaengen(v.aktionen, text))), quelle = v.quelle;
       const { texte, undo, endeTag } = await anwenden(aktionen, text);
       protokoll("eingetragen", { quelle, aktionen: aktionen.length, ergebnisse: texte.length });
       // Feierabend gesagt: die Bilanz steht gleich unten (ohne Claude) (30.11.)
@@ -1676,6 +1680,7 @@ Regeln:
     if (art === "frei" && S.dict?.active()) { Promise.resolve(S.dict.stop()).catch(() => {}).then(() => { feld.value = chipWert(art, feld.value, chip); }); return; }
     feld.value = chipWert(art, feld.value, chip);
     chipsAuffrischen(feld.id);
+    if (feld.id === "ff-strecke") ffKmZeigen(true);
     // Danach fehlt eine Zahl: gleich die Tastatur zeigen
     if (art === "frei" && /^(km-Stand|Getankt)$/.test(chip)) feld.focus();
     if (document.activeElement === feld) { try { feld.setSelectionRange(feld.value.length, feld.value.length); } catch {} }
@@ -1693,6 +1698,29 @@ Regeln:
     $("#ff-preis").focus();
   }
   window.__streckeTeilen = streckeTeilen;
+  // km-Feld im Formular: kennt die App das Ziel, steht die Zahl für hin und zurück gleich drin; eine getippte Zahl bleibt stehen
+  const ffKm = { auto: null, lassen: false, doppelt: false };
+  function ffKmZeigen(streckeNeu) {
+    const feld = $("#ff-km"), t = streckeTeilen($("#ff-strecke").value.trim()), r = rundfahrt(t.von, t.nach);
+    if (streckeNeu) {
+      ffKm.lassen = false;
+      if (!feld.value.trim() || feld.value === ffKm.auto) { ffKm.auto = r ? String(r.km) : null; feld.value = ffKm.auto || ""; }
+    }
+    const wert = n(feld.value.trim()), selbst = wert != null && feld.value !== ffKm.auto;
+    const fremd = [t.von, t.nach].flatMap((x) => streckeStuecke(x)).some((x) => !wegZu(x) && !inGmunden(x) && !gleich(x, "Umgebung"));
+    let text = "", knopf = "";
+    if (!selbst && r && ffKm.auto) text = r.ziel + " hin und zurück: " + ffKm.auto + " km, schon eingesetzt.";
+    else if (selbst && nurHin(wert, r)) { text = ffKm.lassen ? km(wert) + " km bleiben, wie eingegeben." : km(wert) + " km ist nur hin. Gespeichert werden " + km(wert * 2) + " km."; knopf = ffKm.lassen ? "doch " + km(wert * 2) + " km" : km(wert) + " km lassen"; }
+    else if (selbst && fremd && !ffKm.doppelt) { text = "Nur hin gerechnet?"; knopf = "mal 2 = " + km(wert * 2) + " km"; }
+    const p = $("#ff-kmhinweis"), b = $("#ff-kmknopf");
+    p.hidden = !text; p.querySelector("span").textContent = text; b.hidden = !knopf; b.textContent = knopf;
+  }
+  function ffKmKnopf() {
+    const feld = $("#ff-km"), t = streckeTeilen($("#ff-strecke").value.trim());
+    if (rundfahrt(t.von, t.nach)) ffKm.lassen = !ffKm.lassen;
+    else { feld.value = String(Math.round(n(feld.value.trim()) * 20) / 10).replace(".", ","); ffKm.doppelt = true; }
+    ffKmZeigen(false);
+  }
   async function fahrtEintragen() {
     if (S.beschaeftigt) return;
     if (!S.db) { melde("Speichern geht hier gerade nicht."); return; }
@@ -1701,19 +1729,21 @@ Regeln:
     if (preis == null && kmWert == null && !strecke) { melde("Bitte Umsatz, Kilometer oder Strecke angeben."); $("#ff-preis").focus(); return; }
     const e = { typ: "fahrt", ...streckeTeilen(strecke), zahlart: $("#ff-zahlart").value || "bar" };
     if (preis != null) e.preis = preis;
-    if (kmWert != null) e.km = kmWert;
+    const kmSelbst = kmWert != null && $("#ff-km").value !== ffKm.auto;
+    if (kmSelbst) e.km = kmWert;
     if (notiz) e.text = notiz;
     if (zeit) e.zeit = zeit;
-    const gesagt = "Formular: " + [strecke, kmWert != null ? km(kmWert) + " km" : "", preis != null ? euro(preis) : "", ZAHLART_NAME[e.zahlart], notiz].filter(Boolean).join(", ");
+    const gesagt = "Formular: " + [strecke, kmSelbst ? km(kmWert) + " km" : "", preis != null ? euro(preis) : "", ZAHLART_NAME[e.zahlart], notiz].filter(Boolean).join(", ");
     S.beschaeftigt = true;
     const knopf = $("#ff-eintragen");
     knopf.disabled = true;
     try {
-      const aktionen = richtpreiseSetzen([{ aktion: "neu", eintrag: e }]);
+      const aktionen = richtpreiseSetzen(hinUndZurueckSetzen([{ aktion: "neu", eintrag: e, kmLassen: ffKm.lassen }]));
       const { texte, undo } = await anwenden(aktionen, gesagt);
       protokoll("fahrt-formular", { ergebnisse: texte.length });
       for (const id of ["#ff-preis", "#ff-km", "#ff-strecke", "#ff-notiz"]) $(id).value = "";
       $("#ff-zahlart").value = "bar";
+      ffKm.auto = null; ffKm.lassen = ffKm.doppelt = false; ffKmZeigen(false);
       fahrtFormAuf(false);
       quittiere(texte, "formular", async () => { for (const u of undo.reverse()) await u(); $("#quittung").hidden = true; melde("Zurückgenommen."); });
     } catch (err) {
@@ -1750,7 +1780,7 @@ Regeln:
     else if (k.tageskm == null) z.push(laeuft ? "Kilometer und Kilometersatz kommen mit den Endkilometern." : "Es fehlen noch die Endkilometer.");
     else if (k.tageskmBisher) z.push("Kilometer bis zum letzten eingetragenen Stand.");
     if (t.ende && k.tageskm > 0) {
-      if (k.leer != null && k.besetzt) z.push(km(k.leer) + " von " + km(k.tageskm) + " km leer (" + Math.round((k.leer / k.tageskm) * 100) + " %).");
+      if (k.leer != null && k.besetzt) z.push(km(k.leer) + " von " + km(k.tageskm) + " km ohne Fahrt (" + Math.round((k.leer / k.tageskm) * 100) + " %).");
       const v = (fruehere || []).filter((x) => x.datum < t.datum && x.ende).map((x) => kennzahlen(x, false)).filter((x) => x.tageskm > 0 && x.umsatzDienst > 0).slice(-10);
       if (v.length >= 3) z.push("Kilometersatz im Schnitt der letzten " + v.length + " Tage: " + euro(v.reduce((a, x) => a + x.umsatzDienst, 0) / v.reduce((a, x) => a + x.tageskm, 0)) + ".");
       const tank = tankbuch(fruehere || []).filter((x) => x.seit && x.betrag != null), gefahren = tank.reduce((a, x) => a + x.seit, 0);
@@ -1928,7 +1958,8 @@ Regeln:
 
   /* ---------- Richtpreis, wenn kein Preis gesagt wurde (07.12.) ----------
      Quelle: taxi-gmunden.at/preise (Stand 16.12.2026): einfache Fahrt ab Gmunden, inkl. MwSt., auf ganze Euro gerundet;
-     sonst 2,50 € je km für die ganze Strecke bis 100 km, mindestens 9 €; über 100 km auf Anfrage;
+     sonst 2,50 € je km der einfachen Strecke bis 100 km, mindestens 9 €; über 100 km auf Anfrage;
+     die km im Tagebuch sind hin und zurück (19.12.), für den Preis zählt die Hälfte; selbst berechnete km machen keinen Preis;
      22–06 Uhr sowie Sonn- und Feiertage +20 %. Anfahrt ist nicht dabei. Ein gesagter Preis gilt immer.
      Ändern sich die Preise auf der Website: hier nachziehen, prüfen mit node werkzeug/preise_abgleich.mjs. */
   const RICHTPREISE = [
@@ -1954,10 +1985,11 @@ Regeln:
   function richtpreis(e, datum) {
     const ziel = (x) => RICHTPREISE.find(([re]) => re.test(String(x || "")));
     let preis = null, info = "";
-    const kmZahl = n(e.km);
+    const kmZahl = e.km_info === "berechnet" ? null : n(e.km);
     if (kmZahl != null && kmZahl > 0) {
-      if (kmZahl > 100) return null;
-      preis = Math.round(Math.max(9, kmZahl * 2.5)); info = kmZahl * 2.5 < 9 ? "Mindestpreis" : km(kmZahl) + " km × " + zahl2.format(2.5) + " €";
+      const einfach = kmZahl / 2;
+      if (einfach > 100) return null;
+      preis = Math.round(Math.max(9, einfach * 2.5)); info = einfach * 2.5 < 9 ? "Mindestpreis" : km(einfach) + " km einfach × " + zahl2.format(2.5) + " €";
     } else {
       const a = ziel(e.nach), b = ziel(e.von);
       const treffer = a && !b ? a : b && !a ? b : null;
@@ -1977,6 +2009,91 @@ Regeln:
       const r = richtpreis({ ...a.eintrag, zeit: a.eintrag.zeit || jetztHM() }, datum);
       if (r) { a.eintrag.preis = r.preis; a.eintrag.preis_info = r.info; }
     }
+    return aktionen;
+  }
+
+  /* ---------- Kilometer immer hin und zurück (Martin 19.12.: „es sollen hier eigentlich immer hin und rückfahrt berechnet werden“) ----------
+     km einer Fahrt = ab Gmunden hin UND zurück. Kennt die App das Ziel, setzt sie die km selbst ein und macht die Strecke zur Runde;
+     eine getippte Zahl, die nur die einfache Strecke sein kann, zählt doppelt.
+     Straßenkilometer ab Rathausplatz Gmunden, gemessen am 19.12.2026 (OpenStreetMap): Ort, Muster, hin, hin + zurück. */
+  const WEGE = [
+    ["Flughafen Linz", /(?<!\p{L})(?:flughafen\s+linz|linz\s+flughafen|hörsching)(?!\p{L})/iu, 68.5, 135],
+    ["Flughafen Salzburg", /(?<!\p{L})(?:flughafen\s+salzburg|salzburg\s+flughafen)(?!\p{L})/iu, 81.8, 165],
+    ["Attnang-Puchheim", /(?<!\p{L})(?:attnang|puchheim)(?!\p{L})/iu, 16.4, 33],
+    ["Vöcklabruck", /(?<!\p{L})(?:vöcklabruck)(?!\p{L})/iu, 18.1, 36],
+    ["Bad Ischl", /(?<!\p{L})(?:ischl)(?!\p{L})/iu, 33.2, 66],
+    ["Bad Goisern", /(?<!\p{L})(?:goisern)(?!\p{L})/iu, 42, 84],
+    ["St. Wolfgang", /(?<!\p{L})(?:(?:st\.?|sankt)\s*wolfgang)(?!\p{L})/iu, 44.5, 89],
+    ["St. Konrad", /(?<!\p{L})(?:(?:st\.?|sankt)\s*konrad)(?!\p{L})/iu, 8.5, 17],
+    ["Schörfling", /(?<!\p{L})(?:schörfling)(?!\p{L})/iu, 18.7, 38],
+    ["Seewalchen", /(?<!\p{L})(?:seewalchen)(?!\p{L})/iu, 23.3, 47],
+    ["Weyregg", /(?<!\p{L})(?:weyregg)(?!\p{L})/iu, 25.2, 51],
+    ["Attersee", /(?<!\p{L})(?:attersee)(?!\p{L})/iu, 30.4, 61],
+    ["Traunkirchen", /(?<!\p{L})(?:traunkirchen)(?!\p{L})/iu, 10.9, 22],
+    ["Ebensee", /(?<!\p{L})(?:ebensee)(?!\p{L})/iu, 15.2, 30],
+    ["Gmundnerberg", /(?<!\p{L})(?:gmundnerberg)(?!\p{L})/iu, 8.3, 17],
+    ["Neukirchen", /(?<!\p{L})(?:neukirchen)(?!\p{L})/iu, 9.7, 20],
+    ["Reindlmühl", /(?<!\p{L})(?:reindlmühl)(?!\p{L})/iu, 7.6, 15],
+    ["Altmünster", /(?<!\p{L})(?:altmünster)(?!\p{L})/iu, 3.6, 7],
+    ["Pinsdorf", /(?<!\p{L})(?:pinsdorf)(?!\p{L})/iu, 3.7, 8],
+    ["Gschwandt", /(?<!\p{L})(?:gschwandt)(?!\p{L})/iu, 4.4, 9],
+    ["Ohlsdorf", /(?<!\p{L})(?:ohlsdorf)(?!\p{L})/iu, 5.9, 12],
+    ["Steyrermühl", /(?<!\p{L})(?:steyrermühl)(?!\p{L})/iu, 10.2, 20],
+    ["Laakirchen", /(?<!\p{L})(?:laakirchen)(?!\p{L})/iu, 8.8, 17],
+    ["Roitham", /(?<!\p{L})(?:roitham)(?!\p{L})/iu, 20.3, 41],
+    ["Kirchham", /(?<!\p{L})(?:kirchham)(?!\p{L})/iu, 10.4, 21],
+    ["Vorchdorf", /(?<!\p{L})(?:vorchdorf)(?!\p{L})/iu, 15, 30],
+    ["Viechtwang", /(?<!\p{L})(?:viechtwang)(?!\p{L})/iu, 15.6, 31],
+    ["Scharnstein", /(?<!\p{L})(?:scharnstein)(?!\p{L})/iu, 14.5, 29],
+    ["Grünau", /(?<!\p{L})(?:grünau)(?!\p{L})/iu, 19.9, 40],
+    ["Pettenbach", /(?<!\p{L})(?:pettenbach)(?!\p{L})/iu, 23.4, 47],
+    ["Aurach", /(?<!\p{L})(?:aurach)(?!\p{L})/iu, 16.4, 33],
+    ["Regau", /(?<!\p{L})(?:regau)(?!\p{L})/iu, 13.6, 27],
+    ["Desselbrunn", /(?<!\p{L})(?:desselbrunn)(?!\p{L})/iu, 15.1, 30],
+    ["Timelkam", /(?<!\p{L})(?:timelkam)(?!\p{L})/iu, 20.3, 41],
+    ["Lenzing", /(?<!\p{L})(?:lenzing)(?!\p{L})/iu, 21.7, 43],
+    ["Schwanenstadt", /(?<!\p{L})(?:schwanenstadt)(?!\p{L})/iu, 19.9, 40],
+    ["Stadl-Paura", /(?<!\p{L})(?:stadl)(?!\p{L})/iu, 26.1, 52],
+    ["Lambach", /(?<!\p{L})(?:lambach)(?!\p{L})/iu, 28.4, 57],
+    ["Eberstalzell", /(?<!\p{L})(?:eberstalzell)(?!\p{L})/iu, 33.6, 66],
+    ["Sattledt", /(?<!\p{L})(?:sattledt)(?!\p{L})/iu, 38.2, 76],
+    ["Wels", /(?<!\p{L})(?:wels)(?!\p{L})/iu, 48.7, 97],
+    ["Linz", /(?<!\p{L})(?:linz)(?!\p{L})/iu, 73.9, 147],
+    ["Hallstatt", /(?<!\p{L})(?:hallstatt)(?!\p{L})/iu, 53.5, 107],
+    ["Mondsee", /(?<!\p{L})(?:mondsee)(?!\p{L})/iu, 51.5, 104],
+    ["Salzburg", /(?<!\p{L})(?:salzburg)(?!\p{L})/iu, 76.1, 152],
+  ];
+  const wegZu = (ort) => WEGE.find(([, re]) => re.test(String(ort || ""))) || null;
+  const inGmunden = (x) => /(?<!\p{L})gmunden(?!\p{L})/iu.test(String(x || ""));
+  // „Laakirchen Gmunden“ ohne Strich: zwei bekannte Orte nebeneinander
+  function orteTrennen(x) {
+    const alle = ["Gmunden", ...WEGE.map(([o]) => o)].sort((a, b) => b.length - a.length), k = x.toLowerCase();
+    const o = alle.find((y) => k.startsWith(y.toLowerCase() + " ") && alle.some((z) => z.toLowerCase() === k.slice(y.length + 1).trim()));
+    return o ? [x.slice(0, o.length), x.slice(o.length + 1).trim()] : [x];
+  }
+  // Strecke als Runde ab Gmunden mit km. null: ein Ort ist unbekannt oder es sind mehrere Ziele, dann bleibt alles, wie es ist.
+  function rundfahrt(von, nach) {
+    const halte = [von, nach].flatMap((x) => streckeStuecke(x)).flatMap(orteTrennen);
+    const wege = halte.map(wegZu).filter(Boolean);
+    if (!wege.length || wege.some((w) => w !== wege[0]) || halte.some((x) => !wegZu(x) && !inGmunden(x))) return null;
+    if (wegZu(halte[0])) halte.unshift("Gmunden");
+    if (wegZu(halte[halte.length - 1])) halte.push("Gmunden");
+    return { von: halte[0], nach: halte.slice(1).join(" – "), ziel: wege[0][0], hin: wege[0][2], km: wege[0][3] };
+  }
+  // Kann die Zahl nur die einfache Strecke sein? (Vorchdorf: 15 ja, 28 nein)
+  const nurHin = (kmZahl, r) => !!r && kmZahl >= r.hin * 0.7 && kmZahl <= r.hin * 1.35;
+  // → ergänzt die Fahrt; lassen = die getippte Zahl ausdrücklich behalten
+  function hinUndZurueck(e, lassen) {
+    const r = rundfahrt(e.von, e.nach);
+    if (!r) return e;
+    e.von = r.von; e.nach = r.nach;
+    const k = n(e.km);
+    if (k == null) { e.km = r.km; e.km_info = "berechnet"; }
+    else if (!lassen && nurHin(k, r)) { e.km = Math.round(k * 20) / 10; e.km_info = "2 × " + km(k) + " km"; }
+    return e;
+  }
+  function hinUndZurueckSetzen(aktionen) {
+    for (const a of aktionen || []) if (a.aktion === "neu" && a.eintrag?.typ === "fahrt") hinUndZurueck(a.eintrag, a.kmLassen);
     return aktionen;
   }
 
@@ -2111,7 +2228,7 @@ Regeln:
       if (e.typ === "beginn" || e.typ === "ende") { klasse = " rand"; titel = e.typ === "beginn" ? "Tagesbeginn" : "Tagesende"; if (e.km_stand != null) info.push("km-Stand " + km(e.km_stand)); }
       else if (e.typ === "fahrt") {
         titel = [e.von, e.nach].filter(Boolean).map(esc).join(" → ") || esc(e.art || "Fahrt");
-        if (e.km != null) info.push(km(e.km) + " km");
+        if (e.km != null) info.push(km(e.km) + " km" + (e.km_info ? " (" + esc(e.km_info) + ")" : ""));
         if (e.zahlart) info.push(esc(ZAHLART_NAME[e.zahlart] || e.zahlart));
         if (e.trinkgeld) info.push("+" + euro(e.trinkgeld) + " Trinkgeld");
         if (e.preis_info) info.push(esc(e.preis_info));
@@ -2180,7 +2297,7 @@ Regeln:
   const FELDER = {
     beginn: [["zeit", "Uhrzeit", "time"], ["km_stand", "km-Stand", "zahl"]],
     ende: [["zeit", "Uhrzeit", "time"], ["km_stand", "km-Stand", "zahl"]],
-    fahrt: [["zeit", "Uhrzeit", "time"], ["preis", "Fahrpreis €", "zahl"], ["von", "Von", "breit"], ["nach", "Nach", "breit"], ["km", "Strecke km", "zahl"], ["zahlart", "Zahlart", "zahlart"], ["trinkgeld", "Trinkgeld €", "zahl"], ["art", "Art", "art"], ["text", "Notiz", "breit"]],
+    fahrt: [["zeit", "Uhrzeit", "time"], ["preis", "Fahrpreis €", "zahl"], ["von", "Von", "breit"], ["nach", "Nach", "breit"], ["km", "km hin und zurück", "zahl"], ["zahlart", "Zahlart", "zahlart"], ["trinkgeld", "Trinkgeld €", "zahl"], ["art", "Art", "art"], ["text", "Notiz", "breit"]],
     ausgabe: [["zeit", "Uhrzeit", "time"], ["betrag", "Betrag €", "zahl"], ["kategorie", "Wofür", "katAusgabe"], ["was", "Was genau", "breit"], ["liter", "Liter", "zahl"], ["km_stand", "km-Stand", "zahl"], ["zahlart", "Zahlart", "zahlart"]],
     pause: [["zeit", "Uhrzeit", "time"], ["dauer_min", "Dauer min", "zahl"]],
     kmstand: [["zeit", "Uhrzeit", "time"], ["km_stand", "km-Stand", "zahl"]],
@@ -2238,15 +2355,20 @@ Regeln:
         quittiere(["Termin geändert"], "claude", async () => { await schreibe("termine/" + eid, () => ({ ...alt, sync: "offen" })); $("#quittung").hidden = true; });
       } else {
         const id = S.tagId;
+        let meldung = "Gespeichert";
         const { alt } = await schreibeTag(id, (t) => {
           if (eid === "beginn" || eid === "ende") { t[eid] = { zeit: f.zeit || t[eid]?.zeit || jetztHM(), km: f.km_stand ?? null }; return; }
           const e = t.eintraege.find((x) => x.id === eid);
           if (!e) return;
           if ("preis" in f && n(f.preis) !== n(e.preis)) delete e.preis_info;
+          // Neue Strecke: km gleich hin und zurück; nur die km geändert: die Zahl gilt, wie sie ist
+          const andereStrecke = e.typ === "fahrt" && ["von", "nach"].some((k) => k in f && (f[k] || "") !== (e[k] || "")), andereKm = "km" in f && n(f.km) !== n(e.km);
+          if (andereKm || (andereStrecke && e.km_info === "berechnet")) { if (!andereKm) f.km = null; delete e.km_info; }
           for (const [k, v] of Object.entries(f)) { if (v == null) delete e[k]; else e[k] = v; }
+          if (andereStrecke) { hinUndZurueck(e, !!e.km_info); if (e.km_info) meldung = kurzText(e); }
           sortiere(t);
         });
-        quittiere(["Gespeichert"], "claude", async () => { await schreibe("tage/" + id, () => alt || null); $("#quittung").hidden = true; });
+        quittiere([meldung], "claude", async () => { await schreibe("tage/" + id, () => alt || null); $("#quittung").hidden = true; });
       }
       S.offenAuf = null; S.loeschSicher = false; zeigeTag();
     } catch (e) { melde("Nicht gespeichert: " + fehlerText(e)); }
@@ -2507,7 +2629,7 @@ Regeln:
       const r2 = (x) => (x == null || !isFinite(x) ? null : Math.round(x * 100) / 100);
 
       // 1. Monat: eine Zeile zum Übernehmen, darunter Ausgaben nach Art und die Zusammenfassung
-      const mKopf = ["Monat", "Arbeitstage", "Stunden", "km gesamt", "Besetzt-km", "Leer-km", "Fahrten", "Umsatz €", "bar €", "Karte/Rechnung €", "Trinkgeld €", "Ausgaben €", "Einnahmen − Ausgaben €", "€ je km", "€ je Stunde", "Verbrauch l/100 km", "Vorkommnisse", "km zwischen Schichten", "Anteil im Dienst %", "Treibstoff € je 100 km", "Kosten € je km"];
+      const mKopf = ["Monat", "Arbeitstage", "Stunden", "km gesamt", "Fahrt-km", "km ohne Fahrt", "Fahrten", "Umsatz €", "bar €", "Karte/Rechnung €", "Trinkgeld €", "Ausgaben €", "Einnahmen − Ausgaben €", "€ je km", "€ je Stunde", "Verbrauch l/100 km", "Vorkommnisse", "km zwischen Schichten", "Anteil im Dienst %", "Treibstoff € je 100 km", "Kosten € je km"];
       const mZeile = [monatName(S.monat), z.tage, r2(z.arbeit / 60), z.km, r2(z.besetzt), r2(z.leer), z.fahrten, r2(z.umsatz), r2(z.bar), r2(z.unbar), r2(z.trinkgeld), r2(z.ausgaben), r2(z.ergebnis), r2(z.eurKm), r2(z.eurStd), z.verbrauch != null ? Math.round(z.verbrauch * 10) / 10 : null, z.vorfaelle, kz.zwischen || (kz.luecken.length ? 0 : null), kz.anteil != null ? Math.round(kz.anteil * 1000) / 10 : null, r2(kz.treibstoff100), r2(kz.kostenKm)];
       const rest = [["Ausgaben nach Art", "Anzahl", "Betrag €"], ...aus.map(([k, x]) => [k, x.anzahl, r2(x.betrag)])];
       if (S.monatAuswertung?.text) { rest.push([], ["Zusammenfassung von Claude"]); for (const l of S.monatAuswertung.text.split(/\n+/)) rest.push([l]); }
@@ -2518,7 +2640,7 @@ Regeln:
       X.utils.book_append_sheet(wb, ws1, "Monat");
 
       // 2. Tage
-      const tKopf = ["Datum", "Wochentag", "Beginn", "Ende", "km-Stand Beginn", "km-Stand Ende", "Tages-km", "Besetzt-km", "Leer-km", "Pausen min", "Arbeitszeit Std.", "Fahrten", "Umsatz €", "bar €", "Karte/Rechnung €", "Trinkgeld €", "Ausgaben €", "€ je km", "€ je Stunde"];
+      const tKopf = ["Datum", "Wochentag", "Beginn", "Ende", "km-Stand Beginn", "km-Stand Ende", "Tages-km", "Fahrt-km", "km ohne Fahrt", "Pausen min", "Arbeitszeit Std.", "Fahrten", "Umsatz €", "bar €", "Karte/Rechnung €", "Trinkgeld €", "Ausgaben €", "€ je km", "€ je Stunde"];
       const tZeilen = tage.map((t) => { const k = kennzahlen(t, false); return [excelDatum(t.datum), ausIso(t.datum).toLocaleDateString("de-AT", { weekday: "short" }), excelZeit(t.beginn?.zeit), excelZeit(t.ende?.zeit), n(t.beginn?.km), n(t.ende?.km), k.tageskm, r2(k.besetzt), r2(k.leer), k.pausen || null, k.arbeit != null ? r2(k.arbeit / 60) : null, k.fahrten, r2(k.umsatz), r2(k.bar), r2(k.unbar), r2(k.trinkgeld), r2(k.ausgaben), r2(k.eurKm), r2(k.eurStd)]; });
       X.utils.book_append_sheet(wb, blatt(X, tKopf, tZeilen, { 0: "datum", 2: "zeit", 3: "zeit", 4: "km", 5: "km", 6: "km", 7: "km", 8: "km", 10: "zahl2", 12: "euro", 13: "euro", 14: "euro", 15: "euro", 16: "euro", 17: "zahl2", 18: "euro" }), "Tage");
 
@@ -2580,7 +2702,7 @@ Regeln:
     z.push(mehr(k.fahrten, "Fahrt", "Fahrten") + ", Umsatz " + euro(k.umsatz) + (k.fahrten ? " (bar " + euro(k.bar) + ", Karte/Rechnung " + euro(k.unbar) + ")" : "") + (k.trinkgeld ? ", dazu " + euro(k.trinkgeld) + " Trinkgeld" : "") + ".");
     if (t?.beginn && t?.ende) z.unshift("Start " + wochentag(t.datum) + " " + t.beginn.zeit + ", Ende " + wochentag(endeDatum(t)) + " " + t.ende.zeit + ".");
     const teile = [];
-    if (k.tageskm != null) teile.push(km(k.tageskm) + " km" + (k.besetzt && k.leer != null ? ", davon " + km(k.leer) + " leer" : ""));
+    if (k.tageskm != null) teile.push(km(k.tageskm) + " km" + (k.besetzt && k.leer != null ? ", davon " + km(k.leer) + " ohne Fahrt" : ""));
     if (k.arbeit != null) teile.push(hm(k.arbeit) + " Std. gearbeitet" + (k.pausen ? " (ohne " + k.pausen + " min Pause)" : ""));
     if (k.eurStd != null) teile.push(euro(k.eurStd, true) + " je Stunde");
     if (k.eurKm != null) teile.push("Kilometersatz " + euro(k.eurKm));
@@ -2823,6 +2945,9 @@ Nichts erfinden. Keine Aussagen über Tarife, Steuern oder Recht.`;
   $("#kmf-speichern").addEventListener("click", () => kmEintragen());
   $("#kmf-stand").addEventListener("input", () => { const k = S.kmForm; if (k?.gewarnt != null) { k.gewarnt = null; kmHinweis(kmZuletzt()); } });
   $("#km-form").addEventListener("keydown", (ev) => { if (ev.key === "Enter") { ev.preventDefault(); kmEintragen(); } });
+  $("#ff-strecke").addEventListener("input", () => ffKmZeigen(true));
+  $("#ff-km").addEventListener("input", () => { ffKm.auto = null; ffKm.lassen = ffKm.doppelt = false; ffKmZeigen(false); });
+  $("#ff-kmknopf").addEventListener("click", (ev) => { ev.stopPropagation(); ffKmKnopf(); });
   $("#fahrt-knopf").addEventListener("click", () => fahrtFormAuf($("#fahrt-form").hidden));
   $("#ff-abbrechen").addEventListener("click", () => fahrtFormAuf(false));
   $("#ff-eintragen").addEventListener("click", () => fahrtEintragen());
