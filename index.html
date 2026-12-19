@@ -13,7 +13,7 @@
 (() => {
   "use strict";
   // Immer die neueste Fassung: GitHub Pages lässt die Seite bis zu 10 min im Zwischenspeicher (25.11.).
-  const BAU = "b78705406b";
+  const BAU = "84786bda77";
   function neuesteFassung() {
     try {
       fetch("version.json?t=" + Date.now(), { cache: "no-store" }).then((r) => r.json()).then((j) => {
@@ -445,6 +445,9 @@ textarea#eingabe::placeholder { color: var(--muted); opacity: .85; }
 .knopf.beleg[aria-expanded="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
 .fahrt-form { border-radius: 14px; padding: 14px; border: 1px solid var(--line); }
 .ff-kopf { margin: 0; font-weight: 700; font-size: 16px; }
+.kmf-hinweis { margin: 0; font-size: 14px; color: var(--muted); }
+.kmf-hinweis:empty { display: none; }
+.kmf-hinweis.warn { color: var(--ink); font-weight: 600; }
 /* Antippbare Vorschläge unter jedem Textfeld (Martin 19.12.) */
 .chips { display: flex; flex-wrap: wrap; gap: 8px; grid-column: 1 / -1; }
 .chips:empty { display: none; }
@@ -456,6 +459,7 @@ textarea#eingabe::placeholder { color: var(--muted); opacity: .85; }
 @media (max-width: 460px) {
   #eingabe-form > .knoepfe { flex-wrap: wrap; }
   #eingabe-form > .knoepfe > .knopf.beleg { flex: 1; }
+  #eingabe-form > .knoepfe > .knopf.km-knopf { flex: 1 0 100%; }
   #eingabe-form > .knoepfe > .knopf.haupt { flex: 1 1 100%; }
 }
 .pille-mic {
@@ -648,6 +652,10 @@ td small.unter { display: block; font-size: 13px; color: var(--muted); font-weig
       <div class="vorlaeufig" id="vorlaeufig" aria-live="polite"></div>
       <div class="chips" id="eingabe-chips" data-chips="frei" data-ziel="eingabe" role="group" aria-label="Vorschläge zum Antippen"></div>
       <div class="knoepfe">
+        <button type="button" class="knopf beleg km-knopf" id="km-knopf" aria-expanded="false" aria-controls="km-form">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M4.6 18a9 9 0 1 1 14.8 0"/><path d="M12 13l4-4.5"/><circle cx="12" cy="13" r="1.4"/></svg>
+          <span id="km-knopf-text">Anfangskilometer</span>
+        </button>
         <button type="button" class="knopf beleg" id="beleg-knopf" hidden>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M3 8h3.5l1.8-2.5h7.4L17.5 8H21v11H3z"/><circle cx="12" cy="13.2" r="3.6"/></svg>
           <span>Beleg</span>
@@ -657,6 +665,15 @@ td small.unter { display: block; font-size: 13px; color: var(--muted); font-weig
           <span>Fahrt</span>
         </button>
         <button type="submit" class="knopf haupt" id="eintragen">Eintragen</button>
+      </div>
+      <div class="bearbeiten fahrt-form" id="km-form" hidden>
+        <p class="ff-kopf" id="kmf-kopf">Anfangskilometer</p>
+        <div class="felder">
+          <label class="feld"><span>km-Stand</span><input id="kmf-stand" inputmode="numeric" placeholder="z. B. 146600"></label>
+          <label class="feld"><span>Uhrzeit</span><input id="kmf-zeit" type="time"></label>
+        </div>
+        <p class="kmf-hinweis" id="kmf-hinweis" aria-live="polite"></p>
+        <div class="knoepfe"><button type="button" class="knopf" id="kmf-abbrechen">Abbrechen</button><button type="button" class="knopf haupt" id="kmf-speichern">Speichern</button></div>
       </div>
       <div class="bearbeiten fahrt-form" id="fahrt-form" hidden>
         <p class="ff-kopf" id="ff-kopf">Neue Fahrt</p>
@@ -852,7 +869,7 @@ td small.unter { display: block; font-size: 13px; color: var(--muted); font-weig
   const ZAHLART_NAME = { bar: "bar", karte: "Karte", rechnung: "Rechnung", "überweisung": "Überweisung" };
 
   /* ---------- Ablaufprotokoll (nur Abläufe, keine gesprochenen Inhalte) ---------- */
-  const FASSUNG = "App 19.12. 11:39";
+  const FASSUNG = "App 19.12. 11:57";
   const D = {
     id: "d-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), fassung: FASSUNG, start: new Date().toISOString(),
     ua: navigator.userAgent, vollbild: !!navigator.standalone || (window.matchMedia && matchMedia("(display-mode: standalone)").matches),
@@ -905,8 +922,17 @@ td small.unter { display: block; font-size: 13px; color: var(--muted); font-weig
   function datumKurz(s) { return ausIso(s).toLocaleDateString("de-AT", { weekday: "short", day: "numeric", month: "numeric" }); }
   function monatName(m) { const [y, mo] = m.split("-").map(Number); return new Date(y, mo - 1, 1).toLocaleDateString("de-AT", { month: "long", year: "numeric" }); }
   function leererTag(id) { return { datum: id, monat: id.slice(0, 7), beginn: null, ende: null, eintraege: [], auswertung: null }; }
-  function sortSchluessel(zeit, beginnZeit) { let m = minuten(zeit) ?? 0; const b = minuten(beginnZeit); if (b != null && m < b - 60) m += 1440; return m; }
-  function sortiere(t) { t.eintraege.sort((a, b) => sortSchluessel(a.zeit, t.beginn?.zeit) - sortSchluessel(b.zeit, t.beginn?.zeit)); }
+  function sortSchluessel(zeit, beginnZeit, vor) { let m = minuten(zeit) ?? 0; const b = minuten(beginnZeit); if (b != null && m < b - 60 && !vor) m += 1440; return m; }
+  function sortiere(t) { t.eintraege.sort((a, b) => sortSchluessel(a.zeit, t.beginn?.zeit, a.vor) - sortSchluessel(b.zeit, t.beginn?.zeit, b.vor)); }
+  // Was am selben Kalendertag vor dem Tagesbeginn steht, war vorher und nicht nach Mitternacht (19.12.). Nur heute sicher zu
+  // entscheiden; die Marke bleibt dann am Eintrag.
+  function vorBeginn(t) {
+    if (t.datum !== S.heute) return;
+    const b = minuten(t.beginn?.zeit);
+    for (const x of t.eintraege) { const m = minuten(x.zeit); if (b != null && m != null && m < b - 60) x.vor = true; else delete x.vor; }
+    sortiere(t);
+  }
+  function imDienst(x, t) { return !(x.vor && minuten(x.zeit) < (minuten(t?.beginn?.zeit) ?? 0)); }
   function erinnerText(min) {
     if (min == null) return "";
     if (min === 0) return "zur Startzeit";
@@ -955,14 +981,16 @@ td small.unter { display: block; font-size: 13px; color: var(--muted); font-weig
     if (t?.beginn?.zeit) {
       if (t.ende?.zeit) arbeit = dauer(t.beginn.zeit, t.ende.zeit);
       else if (live) arbeit = dauer(t.beginn.zeit, jetztHM());
-      if (arbeit != null) arbeit = Math.max(0, arbeit - pausen);
+      if (arbeit != null) arbeit = Math.max(0, arbeit - summe(e.filter((x) => x.typ === "pause" && imDienst(x, t)), "dauer_min"));
     }
-    const leer = tageskm != null ? Math.max(0, tageskm - besetzt) : null;
+    // Fahrten vor dem Tagesbeginn zählen zum Umsatz, aber nicht zu km und Stunden der Schicht
+    const dienst = f.filter((x) => imDienst(x, t)), umsatzDienst = summe(dienst, "preis");
+    const leer = tageskm != null ? Math.max(0, tageskm - summe(dienst, "km")) : null;
     return {
-      fahrten: f.length, umsatz, bar, unbar, trinkgeld, besetzt, ausgaben, pausen, tageskm, tageskmBisher, arbeit, leer,
+      fahrten: f.length, umsatz, umsatzDienst, bar, unbar, trinkgeld, besetzt, ausgaben, pausen, tageskm, tageskmBisher, arbeit, leer,
       vorfaelle: e.filter((x) => x.typ === "vorkommnis").length,
-      eurKm: tageskm > 0 ? umsatz / tageskm : null,
-      eurStd: arbeit > 0 ? umsatz / (arbeit / 60) : null,
+      eurKm: tageskm > 0 ? umsatzDienst / tageskm : null,
+      eurStd: arbeit > 0 ? umsatzDienst / (arbeit / 60) : null,
     };
   }
   function tankbuch(tage, vorher) {
@@ -1040,7 +1068,7 @@ td small.unter { display: block; font-size: 13px; color: var(--muted); font-weig
     const e = minuten(g.ende?.zeit);
     if (g.ende) return e != null && e < b && m >= e && m - e <= NACHSCHAU;
     if (m < NACHT_BIS) return true;
-    const letzter = Math.max(b, ...(g.eintraege || []).map((x) => sortSchluessel(x.zeit, g.beginn.zeit)));
+    const letzter = Math.max(b, ...(g.eintraege || []).map((x) => sortSchluessel(x.zeit, g.beginn.zeit, x.vor)));
     return m + 1440 - letzter <= SCHICHT_PAUSE;
   }
   // Unter welchen Tag gehört ein neues „Tagesbeginn“/„Tagesende“? Nur, wenn nicht absichtlich ein älterer Tag offen ist.
@@ -1351,6 +1379,7 @@ Regeln:
       const t = alt || leererTag(id);
       t.eintraege = Array.isArray(t.eintraege) ? t.eintraege : [];
       erg = aendern(t);
+      vorBeginn(t);
       return t;
     }).then(({ alt }) => ({ alt, ergebnis: erg }));
   }
@@ -1478,6 +1507,9 @@ Regeln:
     if (S.beschaeftigt) return;
     if (S.dict?.active()) { try { await S.dict.stop(); } catch {} }
     const text = feld.value.trim();
+    // Leeres Textfeld, aber ein Formular ist offen: „Eintragen“ meint das Formular
+    if (!text && !$("#km-form").hidden) { kmEintragen(); return; }
+    if (!text && !$("#fahrt-form").hidden) { fahrtEintragen(); return; }
     protokoll("eintragen", { laenge: text.length, speicher: !!S.db, claude: !!S.sample });
     if (!text) return;
     if (!S.db) { melde("Speichern geht nur angemeldet auf claude.ai."); return; }
@@ -1535,7 +1567,7 @@ Regeln:
     for (const [k, m] of Object.entries(z)) eigene[k] = [...m.values()].filter((a) => a.n >= 2 || (k === "orte" && istOrt(a.w))).sort((a, b) => b.n - a.n).map((a) => ORTE.find((o) => gleich(o, a.w)) || a.w);
   }
   async function eigeneLaden() {
-    try { eigeneZaehlen((await S.db.collection("tage").where("datum", ">=", plusTage(S.heute, -120)).get()).docs.map((d) => d.data())); chipsAuffrischen(); } catch {}
+    try { S.letzte = (await S.db.collection("tage").where("datum", ">=", plusTage(S.heute, -120)).get()).docs.map((d) => d.data()); eigeneZaehlen(S.letzte); chipsAuffrischen(); } catch {}
   }
   const ohneDoppelte = (l) => l.filter((x, i) => l.findIndex((y) => gleich(x, y)) === i);
   const orteListe = (wieviele) => ohneDoppelte([...eigene.orte, ...ORTE]).filter((x) => !ORTE_FEST.some((f) => gleich(f, x))).slice(0, wieviele);
@@ -1619,6 +1651,7 @@ Regeln:
     $("#fahrt-form").hidden = !auf;
     $("#fahrt-knopf").setAttribute("aria-expanded", String(auf));
     if (!auf) return;
+    if (!$("#km-form").hidden) kmFormAuf(false);
     $("#ff-kopf").textContent = "Neue Fahrt · " + (S.tagId === S.heute ? "heute" : datumKurz(S.tagId));
     $("#ff-zeit").value = jetztHM();
     chipsAuffrischen();
@@ -1647,6 +1680,83 @@ Regeln:
       for (const id of ["#ff-preis", "#ff-km", "#ff-strecke", "#ff-notiz"]) $(id).value = "";
       $("#ff-zahlart").value = "bar";
       fahrtFormAuf(false);
+      quittiere(texte, "formular", async () => { for (const u of undo.reverse()) await u(); $("#quittung").hidden = true; melde("Zurückgenommen."); });
+    } catch (err) {
+      melde("Nicht gespeichert: " + fehlerText(err) + " Die Angaben bleiben stehen.");
+    } finally {
+      S.beschaeftigt = false;
+      knopf.disabled = false;
+    }
+  }
+
+  /* ---------- Anfangs- und Endkilometer (Martin 19.12.: „Button mit Anfangskilometer“) ----------
+     Ein Knopf: vor der Schicht „Anfangskilometer“ (= Tagesbeginn), während der Schicht „Endkilometer“ (= Tagesende). */
+  function kmModus(t, id) {
+    const fertig = t?.beginn && t?.ende;
+    if (t?.beginn && n(t.beginn.km) == null) return { typ: "beginn", ergaenzen: true };
+    if (t?.beginn && !t.ende) return { typ: "ende" };
+    if (t?.ende && n(t.ende.km) == null) return { typ: "ende", ergaenzen: true };
+    if (fertig && !S.folgen && id !== S.heute) return null; // alter Tag mit beiden Ständen
+    return { typ: "beginn" };
+  }
+  // Letzter bekannter km-Stand bis zu diesem Tag (der zeitlich letzte, nicht der größte – ein Tippfehler bliebe sonst ewig stehen)
+  function letzterStand(tage, bis) {
+    let best = null;
+    for (const t of tage || []) {
+      if (t.datum > bis) continue;
+      const nimm = (wert, zeit, vor) => { if (n(wert) == null) return; const k = t.datum + "|" + String(sortSchluessel(zeit, t.beginn?.zeit, vor)).padStart(5, "0"); if (!best || k >= best.k) best = { k, km: n(wert), datum: t.datum }; };
+      if (t.beginn) nimm(t.beginn.km, t.beginn.zeit);
+      for (const e of t.eintraege || []) if (e.typ !== "pause") nimm(e.km_stand, e.zeit, e.vor);
+      if (t.ende) nimm(t.ende.km, t.ende.zeit);
+    }
+    return best;
+  }
+  function zeigeKmKnopf() {
+    const m = S.db ? kmModus(S.tag, S.tagId) : { typ: "beginn" };
+    $("#km-knopf").hidden = !m;
+    if (m) setze("km-knopf-text", m.typ === "ende" ? "Endkilometer" : "Anfangskilometer");
+    if (!m && !$("#km-form").hidden) kmFormAuf(false);
+  }
+  function kmHinweis(text, warn) { const h = $("#kmf-hinweis"); h.textContent = text; h.classList.toggle("warn", !!warn); $("#kmf-speichern").textContent = warn ? "Trotzdem speichern" : "Speichern"; }
+  function kmFormAuf(auf) {
+    $("#km-form").hidden = !auf;
+    $("#km-knopf").setAttribute("aria-expanded", String(auf));
+    S.kmForm = null;
+    if (!auf) return;
+    if (!$("#fahrt-form").hidden) fahrtFormAuf(false);
+    const id = S.tagId, t = S.tag, m = kmModus(t, id);
+    const letzter = letzterStand([...(S.letzte || []).filter((x) => x.datum !== id), ...(t ? [t] : [])], id);
+    S.kmForm = { id, ...m, letzter, gewarnt: null };
+    $("#kmf-kopf").textContent = (m.typ === "ende" ? "Endkilometer" : "Anfangskilometer") + " · " + (id === S.heute || (m.typ === "beginn" && S.folgen && !m.ergaenzen) ? "heute" : datumKurz(id));
+    $("#kmf-stand").value = "";
+    // Alter Tag: die Uhrzeit der ersten bzw. letzten Eintragung vorschlagen, sonst jetzt
+    const zeiten = (t?.eintraege || []).map((x) => x.zeit).filter(Boolean), alt = !istAktiv(id) && id !== S.heute && !S.folgen;
+    $("#kmf-zeit").value = (m.ergaenzen ? t[m.typ].zeit : alt && zeiten.length ? (m.typ === "ende" ? zeiten.at(-1) : zeiten[0]) : null) || jetztHM();
+    kmHinweis(letzter ? "Zuletzt " + km(letzter.km) + " (" + datumKurz(letzter.datum) + ")" : "");
+    $("#kmf-stand").focus();
+    $("#km-form").scrollIntoView({ block: "center" });
+  }
+  async function kmEintragen() {
+    const k = S.kmForm;
+    if (S.beschaeftigt || !k) return;
+    if (!S.db) { melde("Speichern geht hier gerade nicht."); return; }
+    const roh = $("#kmf-stand").value.replace(/[^\d]/g, ""), stand = roh ? Number(roh) : null, zeit = $("#kmf-zeit").value || jetztHM();
+    if (!stand) { melde("Bitte den km-Stand eingeben."); $("#kmf-stand").focus(); return; }
+    // Tippfehler abfangen: kleiner als der letzte Stand oder weit darüber – einmal nachfragen, dann gilt es
+    if (k.letzter && k.gewarnt !== stand && (stand < k.letzter.km || stand - k.letzter.km > KM_GROSS)) {
+      k.gewarnt = stand;
+      kmHinweis("Passt nicht zum letzten Stand: zuletzt " + km(k.letzter.km) + " am " + datumKurz(k.letzter.datum) + ", jetzt " + km(stand) + ". Bitte nachsehen.", true);
+      return;
+    }
+    S.beschaeftigt = true;
+    const knopf = $("#kmf-speichern");
+    knopf.disabled = true;
+    try {
+      const aktion = k.ergaenzen ? { aktion: "aendern", id: k.typ, felder: { zeit, km_stand: stand } } : { aktion: "neu", eintrag: { typ: k.typ, zeit, km_stand: stand } };
+      const { texte, undo, endeTag } = await anwenden([aktion], "Formular: " + (k.typ === "ende" ? "Endkilometer " : "Anfangskilometer ") + km(stand));
+      protokoll("km-formular", { art: k.typ, ergebnisse: texte.length });
+      if (k.typ === "ende" && !S.sample) bilanzSchreiben(endeTag || k.id).catch(() => {});
+      kmFormAuf(false);
       quittiere(texte, "formular", async () => { for (const u of undo.reverse()) await u(); $("#quittung").hidden = true; melde("Zurückgenommen."); });
     } catch (err) {
       melde("Nicht gespeichert: " + fehlerText(err) + " Die Angaben bleiben stehen.");
@@ -1864,6 +1974,7 @@ Regeln:
     else { pille.textContent = t?.eintraege?.length ? "ohne Beginn" : "nicht begonnen"; pille.className = "pille"; }
     $("#tag-vor").disabled = id >= S.heute;
 
+    zeigeKmKnopf();
     const k = kennzahlen(t, aktiv);
     setze("m-umsatz", euro(k.umsatz, k.umsatz >= 1000));
     setze("m-fahrten", String(k.fahrten));
@@ -1890,8 +2001,10 @@ Regeln:
 
   function zeilen(t) {
     const z = [];
+    const alle = t?.eintraege || [];
+    for (const e of alle) if (!imDienst(e, t)) z.push(e); // vor dem Tagesbeginn
     if (t?.beginn) z.push({ id: "beginn", typ: "beginn", zeit: t.beginn.zeit, km_stand: t.beginn.km });
-    for (const e of t?.eintraege || []) z.push(e);
+    for (const e of alle) if (imDienst(e, t)) z.push(e);
     if (t?.ende) z.push({ id: "ende", typ: "ende", zeit: t.ende.zeit, km_stand: t.ende.km });
     return z;
   }
@@ -2077,8 +2190,8 @@ Regeln:
       if (istArbeitstag(t)) z.tage++;
       z.umsatz += k.umsatz; z.fahrten += k.fahrten; z.ausgaben += k.ausgaben; z.trinkgeld += k.trinkgeld; z.vorfaelle += k.vorfaelle;
       z.bar += k.bar; z.unbar += k.unbar; z.besetzt += k.besetzt;
-      if (k.tageskm != null) { z.km += k.tageskm; z.leer += k.leer || 0; z.kmUmsatz += k.umsatz; }
-      if (k.arbeit != null) { z.arbeit += k.arbeit; z.zeitUmsatz += k.umsatz; }
+      if (k.tageskm != null) { z.km += k.tageskm; z.leer += k.leer || 0; z.kmUmsatz += k.umsatzDienst; }
+      if (k.arbeit != null) { z.arbeit += k.arbeit; z.zeitUmsatz += k.umsatzDienst; }
     }
     z.ergebnis = z.umsatz + z.trinkgeld - z.ausgaben;
     z.eurKm = z.km > 0 ? z.kmUmsatz / z.km : null;
@@ -2550,6 +2663,7 @@ Nichts erfinden. Keine Aussagen über Tarife, Steuern oder Recht.`;
     S.tagId = id;
     if (!$("#fahrt-form").hidden) $("#ff-kopf").textContent = "Neue Fahrt · " + (id === S.heute ? "heute" : datumKurz(id));
     if (!vonSelbst) S.folgen = id === aktiverTag();
+    if (neu && !$("#km-form").hidden) kmFormAuf(false);
     if (neu) { S.tag = null; S.offenAuf = null; S.loeschSicher = false; if (S.db) aboTag(id); }
     zeigeTag();
   }
@@ -2612,6 +2726,11 @@ Nichts erfinden. Keine Aussagen über Tarife, Steuern oder Recht.`;
     Object.defineProperty(feld, "value", { configurable: true, get() { return v.get.call(feld); }, set(x) { v.set.call(feld, x); chipsAuffrischen("eingabe"); } });
   }
   chipsAuffrischen();
+  $("#km-knopf").addEventListener("click", () => kmFormAuf($("#km-form").hidden));
+  $("#kmf-abbrechen").addEventListener("click", () => kmFormAuf(false));
+  $("#kmf-speichern").addEventListener("click", () => kmEintragen());
+  $("#kmf-stand").addEventListener("input", () => { const k = S.kmForm; if (k?.gewarnt != null) { k.gewarnt = null; kmHinweis(k.letzter ? "Zuletzt " + km(k.letzter.km) + " (" + datumKurz(k.letzter.datum) + ")" : ""); } });
+  $("#km-form").addEventListener("keydown", (ev) => { if (ev.key === "Enter") { ev.preventDefault(); kmEintragen(); } });
   $("#fahrt-knopf").addEventListener("click", () => fahrtFormAuf($("#fahrt-form").hidden));
   $("#ff-abbrechen").addEventListener("click", () => fahrtFormAuf(false));
   $("#ff-eintragen").addEventListener("click", () => fahrtEintragen());
@@ -2675,7 +2794,7 @@ Nichts erfinden. Keine Aussagen über Tarife, Steuern oder Recht.`;
     if (!$("#ansicht-heute").hidden && !S.offenAuf) zeigeTag();
   }, 30000);
   // Auch ohne neue Daten auf den richtigen Tag wechseln (vergessenes Tagesende) – gleich beim Öffnen, nicht erst nach 30 s
-  function tagNachziehen() { if (S.db && S.folgen && !S.offenAuf && !S.beschaeftigt && S.tagId !== aktiverTag()) waehleTag(aktiverTag(), true); }
+  function tagNachziehen() { if (S.db && S.folgen && !S.offenAuf && !S.beschaeftigt && $("#km-form").hidden && S.tagId !== aktiverTag()) waehleTag(aktiverTag(), true); }
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState !== "visible") return;
     const h = isoDatum(new Date());
