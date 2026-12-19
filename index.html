@@ -13,7 +13,7 @@
 (() => {
   "use strict";
   // Immer die neueste Fassung: GitHub Pages lässt die Seite bis zu 10 min im Zwischenspeicher (25.11.).
-  const BAU = "84786bda77";
+  const BAU = "7cd9bd82a3";
   function neuesteFassung() {
     try {
       fetch("version.json?t=" + Date.now(), { cache: "no-store" }).then((r) => r.json()).then((j) => {
@@ -445,6 +445,7 @@ textarea#eingabe::placeholder { color: var(--muted); opacity: .85; }
 .knopf.beleg[aria-expanded="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
 .fahrt-form { border-radius: 14px; padding: 14px; border: 1px solid var(--line); }
 .ff-kopf { margin: 0; font-weight: 700; font-size: 16px; }
+.knoepfe.schnell .knopf { flex: 1; }
 .kmf-hinweis { margin: 0; font-size: 14px; color: var(--muted); }
 .kmf-hinweis:empty { display: none; }
 .kmf-hinweis.warn { color: var(--ink); font-weight: 600; }
@@ -459,7 +460,6 @@ textarea#eingabe::placeholder { color: var(--muted); opacity: .85; }
 @media (max-width: 460px) {
   #eingabe-form > .knoepfe { flex-wrap: wrap; }
   #eingabe-form > .knoepfe > .knopf.beleg { flex: 1; }
-  #eingabe-form > .knoepfe > .knopf.km-knopf { flex: 1 0 100%; }
   #eingabe-form > .knoepfe > .knopf.haupt { flex: 1 1 100%; }
 }
 .pille-mic {
@@ -517,6 +517,26 @@ label.pille-mic { cursor: pointer; user-select: none; -webkit-user-select: none;
 .wert b { display: block; font-family: var(--f-num); font-variant-numeric: tabular-nums; font-weight: 600; font-size: 26px; line-height: 1.05; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .wert span { display: block; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--meter-dim); margin-top: 4px; }
 .meter .klein b { font-size: 19px; }
+.meter .klein:first-child { border-top: 0; padding-top: 0; }
+/* Der Tag von Start bis Ende (Martin 19.12.) */
+.kmpaar { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.kmkachel { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; min-width: 0; min-height: 76px; padding: 10px 12px; text-align: left; color: inherit; background: rgba(245,180,0,.07); border: 2px solid rgba(245,180,0,.24); border-radius: 14px; touch-action: manipulation; }
+.kmkachel span { font-size: 13px; font-weight: 600; opacity: .85; }
+.kmkachel b { font-family: var(--f-num); font-variant-numeric: tabular-nums; font-weight: 600; font-size: 25px; line-height: 1.1; white-space: nowrap; }
+.kmkachel b.fehlt { font-family: var(--f-body); font-size: 18px; line-height: 1.5; }
+.kmkachel small { font-size: 13px; opacity: .75; }
+.kmkachel.dran { border-color: var(--meter-fg); background: rgba(245,180,0,.18); }
+.kmkachel[aria-expanded="true"] { border-color: var(--meter-fg); }
+.tagsatz { margin: 0; font-size: 14px; line-height: 1.45; opacity: .85; }
+.tagsatz:empty { display: none; }
+.meter .bearbeiten { color: var(--ink); }
+#tagfeld { gap: 12px; }
+#tagfeld .gross { gap: 10px 10px; }
+#tagfeld .knopf { color: var(--ink); min-height: 46px; }
+.letzter { display: block; width: 100%; text-align: left; color: inherit; background: transparent; border: 0; border-top: 1px solid rgba(245,180,0,.22); padding: 10px 0 0; }
+.letzter span { display: block; font-size: 13px; opacity: .8; }
+.letzter b { display: block; margin-top: 3px; font-family: var(--f-num); font-variant-numeric: tabular-nums; font-weight: 600; font-size: 17px; line-height: 1.35; }
+@media (max-width: 430px) { #tagfeld { padding: 12px; } #tagfeld .wert b { font-size: 25px; } #tagfeld .wert span { margin-top: 2px; } }
 .meter .leer b { color: var(--meter-dim); }
 @media (max-width: 430px) {
   .meter .gross { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -637,34 +657,14 @@ td small.unter { display: block; font-size: 13px; color: var(--muted); font-weig
 
     <div class="tagkopf">
       <button class="pfeil" id="tag-zurueck" aria-label="Voriger Tag">‹</button>
-      <h1><span id="tag-titel">Heute</span> <span id="tag-pille" class="pille">nicht begonnen</span><span class="unter" id="tag-unter"></span></h1>
+      <h1><span id="tag-titel">Heute</span> <span id="tag-pille" class="pille">nicht gestartet</span><span class="unter" id="tag-unter"></span></h1>
       <button class="pfeil" id="tag-vor" aria-label="Nächster Tag">›</button>
     </div>
 
-    <form class="eingabe" id="eingabe-form" autocomplete="off">
-      <label for="eingabe">Was war? Einfach sagen.</label>
-      <label for="eingabe" class="pille-mic" id="mic" role="button" aria-pressed="false">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
-        <span id="mic-text">Sprechen</span>
-      </label>
-      <p class="mic-hinweis" id="mic-hinweis" hidden>Jetzt auf der Tastatur das <b>Mikrofon</b> antippen (ganz unten rechts, unter den Tasten), sprechen, dann „Senden“.<br><small>Kein Mikrofon zu sehen? Am iPhone unter Einstellungen → Allgemein → Tastatur die „Diktierfunktion“ einschalten.</small></p>
-      <textarea id="eingabe" enterkeyhint="send" placeholder="z. B. Fahrt vom Bahnhof Gmunden zum Flughafen Linz, 62 km, 98 Euro mit Karte"></textarea>
-      <div class="vorlaeufig" id="vorlaeufig" aria-live="polite"></div>
-      <div class="chips" id="eingabe-chips" data-chips="frei" data-ziel="eingabe" role="group" aria-label="Vorschläge zum Antippen"></div>
-      <div class="knoepfe">
-        <button type="button" class="knopf beleg km-knopf" id="km-knopf" aria-expanded="false" aria-controls="km-form">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M4.6 18a9 9 0 1 1 14.8 0"/><path d="M12 13l4-4.5"/><circle cx="12" cy="13" r="1.4"/></svg>
-          <span id="km-knopf-text">Anfangskilometer</span>
-        </button>
-        <button type="button" class="knopf beleg" id="beleg-knopf" hidden>
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M3 8h3.5l1.8-2.5h7.4L17.5 8H21v11H3z"/><circle cx="12" cy="13.2" r="3.6"/></svg>
-          <span>Beleg</span>
-        </button>
-        <button type="button" class="knopf beleg" id="fahrt-knopf" aria-expanded="false" aria-controls="fahrt-form">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M4 16.5V12l2.2-5.2A1.5 1.5 0 0 1 7.6 6h8.8a1.5 1.5 0 0 1 1.4.8L20 12v4.5z"/><path d="M4 12h16M6 16.5V19M18 16.5V19"/><circle cx="7.6" cy="14.2" r=".6"/><circle cx="16.4" cy="14.2" r=".6"/></svg>
-          <span>Fahrt</span>
-        </button>
-        <button type="submit" class="knopf haupt" id="eintragen">Eintragen</button>
+    <div class="meter" id="tagfeld" aria-label="Dein Tag von Start bis Ende">
+      <div class="kmpaar">
+        <button type="button" class="kmkachel" id="km-beginn" aria-expanded="false" aria-controls="km-form"><span>Anfangskilometer</span><b id="kb-stand">eintragen</b><small id="kb-zeit">Start</small></button>
+        <button type="button" class="kmkachel" id="km-ende" aria-expanded="false" aria-controls="km-form"><span>Endkilometer</span><b id="ke-stand">eintragen</b><small id="ke-zeit">Ende</small></button>
       </div>
       <div class="bearbeiten fahrt-form" id="km-form" hidden>
         <p class="ff-kopf" id="kmf-kopf">Anfangskilometer</p>
@@ -674,6 +674,28 @@ td small.unter { display: block; font-size: 13px; color: var(--muted); font-weig
         </div>
         <p class="kmf-hinweis" id="kmf-hinweis" aria-live="polite"></p>
         <div class="knoepfe"><button type="button" class="knopf" id="kmf-abbrechen">Abbrechen</button><button type="button" class="knopf haupt" id="kmf-speichern">Speichern</button></div>
+      </div>
+      <div class="gross" id="tag-ergebnis" hidden>
+        <div class="wert"><b id="m-km">–</b><span>Kilometer</span></div>
+        <div class="wert"><b id="m-zeit">–</b><span>Zeit</span></div>
+        <div class="wert"><b id="m-umsatz">–</b><span>Einnahmen</span></div>
+        <div class="wert"><b id="m-eurkm">–</b><span>Kilometersatz</span></div>
+      </div>
+      <p class="tagsatz" id="tagsatz"></p>
+      <button type="button" class="knopf" id="km-neu" hidden>Nochmals starten</button>
+      <button type="button" class="letzter" id="letzter-tag" hidden><span id="lt-titel"></span><b id="lt-werte"></b></button>
+    </div>
+
+    <form class="eingabe" id="eingabe-form" autocomplete="off">
+      <div class="knoepfe schnell">
+        <button type="button" class="knopf beleg" id="beleg-knopf" hidden>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M3 8h3.5l1.8-2.5h7.4L17.5 8H21v11H3z"/><circle cx="12" cy="13.2" r="3.6"/></svg>
+          <span>Beleg</span>
+        </button>
+        <button type="button" class="knopf beleg" id="fahrt-knopf" aria-expanded="false" aria-controls="fahrt-form">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M4 16.5V12l2.2-5.2A1.5 1.5 0 0 1 7.6 6h8.8a1.5 1.5 0 0 1 1.4.8L20 12v4.5z"/><path d="M4 12h16M6 16.5V19M18 16.5V19"/><circle cx="7.6" cy="14.2" r=".6"/><circle cx="16.4" cy="14.2" r=".6"/></svg>
+          <span>Fahrt</span>
+        </button>
       </div>
       <div class="bearbeiten fahrt-form" id="fahrt-form" hidden>
         <p class="ff-kopf" id="ff-kopf">Neue Fahrt</p>
@@ -688,6 +710,18 @@ td small.unter { display: block; font-size: 13px; color: var(--muted); font-weig
           <div class="chips" data-chips="notiz" data-ziel="ff-notiz" role="group" aria-label="Vorschläge für die Notiz"></div>
         </div>
         <div class="knoepfe"><button type="button" class="knopf" id="ff-abbrechen">Abbrechen</button><button type="button" class="knopf haupt" id="ff-eintragen">Speichern</button></div>
+      </div>
+      <label for="eingabe">Was war? Einfach sagen.</label>
+      <label for="eingabe" class="pille-mic" id="mic" role="button" aria-pressed="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+        <span id="mic-text">Sprechen</span>
+      </label>
+      <p class="mic-hinweis" id="mic-hinweis" hidden>Jetzt auf der Tastatur das <b>Mikrofon</b> antippen (ganz unten rechts, unter den Tasten), sprechen, dann „Senden“.<br><small>Kein Mikrofon zu sehen? Am iPhone unter Einstellungen → Allgemein → Tastatur die „Diktierfunktion“ einschalten.</small></p>
+      <textarea id="eingabe" enterkeyhint="send" placeholder="z. B. Fahrt vom Bahnhof Gmunden zum Flughafen Linz, 62 km, 98 Euro mit Karte"></textarea>
+      <div class="vorlaeufig" id="vorlaeufig" aria-live="polite"></div>
+      <div class="chips" id="eingabe-chips" data-chips="frei" data-ziel="eingabe" role="group" aria-label="Vorschläge zum Antippen"></div>
+      <div class="knoepfe">
+        <button type="submit" class="knopf haupt" id="eintragen">Eintragen</button>
       </div>
       <input type="file" accept="image/*" id="beleg-datei" class="beleg-datei" tabindex="-1" aria-hidden="true">
       <ol class="schritte" id="schritte">
@@ -719,22 +753,18 @@ td small.unter { display: block; font-size: 13px; color: var(--muted); font-weig
       <ul class="termine" id="termine"></ul>
     </div>
 
-    <div class="meter" aria-label="Tageszahlen">
-      <div class="gross">
-        <div class="wert"><b id="m-umsatz">–</b><span>Umsatz</span></div>
-        <div class="wert"><b id="m-fahrten">–</b><span>Fahrten</span></div>
-        <div class="wert"><b id="m-km">–</b><span>Tages-km</span></div>
-        <div class="wert"><b id="m-zeit">–</b><span>Arbeitszeit</span></div>
-      </div>
+    <div class="meter" aria-label="Einzelheiten zum Tag">
       <div class="klein">
+        <div class="wert"><b id="m-fahrten">–</b><span>Fahrten</span></div>
+        <div class="wert"><b id="m-jefahrt">–</b><span>€ je Fahrt</span></div>
+        <div class="wert"><b id="m-eurstd">–</b><span>€ je Stunde</span></div>
+        <div class="wert"><b id="m-besetzt">–</b><span>Besetzt-km</span></div>
+        <div class="wert"><b id="m-leer">–</b><span>Leer-km</span></div>
+        <div class="wert"><b id="m-eurbesetzt">–</b><span>€ je Besetzt-km</span></div>
         <div class="wert"><b id="m-bar">–</b><span>bar</span></div>
         <div class="wert"><b id="m-karte">–</b><span>Karte / Rechn.</span></div>
         <div class="wert"><b id="m-trinkgeld">–</b><span>Trinkgeld</span></div>
         <div class="wert"><b id="m-ausgaben">–</b><span>Ausgaben</span></div>
-        <div class="wert"><b id="m-besetzt">–</b><span>Besetzt-km</span></div>
-        <div class="wert"><b id="m-leer">–</b><span>Leer-km</span></div>
-        <div class="wert"><b id="m-eurkm">–</b><span>€ je km</span></div>
-        <div class="wert"><b id="m-eurstd">–</b><span>€ je Stunde</span></div>
         <div class="wert"><b id="m-pausen">–</b><span>Pausen</span></div>
       </div>
     </div>
@@ -869,7 +899,7 @@ td small.unter { display: block; font-size: 13px; color: var(--muted); font-weig
   const ZAHLART_NAME = { bar: "bar", karte: "Karte", rechnung: "Rechnung", "überweisung": "Überweisung" };
 
   /* ---------- Ablaufprotokoll (nur Abläufe, keine gesprochenen Inhalte) ---------- */
-  const FASSUNG = "App 19.12. 11:57";
+  const FASSUNG = "App 19.12. 12:05";
   const D = {
     id: "d-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), fassung: FASSUNG, start: new Date().toISOString(),
     ua: navigator.userAgent, vollbild: !!navigator.standalone || (window.matchMedia && matchMedia("(display-mode: standalone)").matches),
@@ -920,6 +950,9 @@ td small.unter { display: block; font-size: 13px; color: var(--muted); font-weig
   function neueId() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
   function datumLang(s) { return ausIso(s).toLocaleDateString("de-AT", { weekday: "long", day: "numeric", month: "long", year: "numeric" }); }
   function datumKurz(s) { return ausIso(s).toLocaleDateString("de-AT", { weekday: "short", day: "numeric", month: "numeric" }); }
+  // Wann war das Ende: am Starttag oder schon am nächsten Kalendertag?
+  function endeDatum(t) { const b = minuten(t?.beginn?.zeit), e = minuten(t?.ende?.zeit); return b != null && e != null && e < b ? plusTage(t.datum, 1) : t?.datum; }
+  function wochentag(d) { return ausIso(d).toLocaleDateString("de-AT", { weekday: "short" }); }
   function monatName(m) { const [y, mo] = m.split("-").map(Number); return new Date(y, mo - 1, 1).toLocaleDateString("de-AT", { month: "long", year: "numeric" }); }
   function leererTag(id) { return { datum: id, monat: id.slice(0, 7), beginn: null, ende: null, eintraege: [], auswertung: null }; }
   function sortSchluessel(zeit, beginnZeit, vor) { let m = minuten(zeit) ?? 0; const b = minuten(beginnZeit); if (b != null && m < b - 60 && !vor) m += 1440; return m; }
@@ -972,7 +1005,7 @@ td small.unter { display: block; font-size: 13px; color: var(--muted); font-weig
     let tageskm = bKm != null && eKm != null && eKm >= bKm ? eKm - bKm : null;
     let tageskmBisher = false;
     if (tageskm == null && bKm != null) {
-      const staende = e.map((x) => n(x.km_stand)).filter((v) => v != null && v >= bKm);
+      const staende = e.map((x) => standVon(x)).filter((v) => v != null && v >= bKm);
       if (staende.length) { tageskm = Math.max(...staende) - bKm; tageskmBisher = true; }
     }
     // Zwischen zwei Schichten am selben Tag gefahrene km sind keine Dienst-km (19.12.)
@@ -987,12 +1020,14 @@ td small.unter { display: block; font-size: 13px; color: var(--muted); font-weig
     const dienst = f.filter((x) => imDienst(x, t)), umsatzDienst = summe(dienst, "preis");
     const leer = tageskm != null ? Math.max(0, tageskm - summe(dienst, "km")) : null;
     return {
-      fahrten: f.length, umsatz, umsatzDienst, bar, unbar, trinkgeld, besetzt, ausgaben, pausen, tageskm, tageskmBisher, arbeit, leer,
+      fahrten: f.length, umsatz, umsatzDienst, umsatzMitKm: summe(f.filter((x) => n(x.km) > 0), "preis"), bar, unbar, trinkgeld, besetzt, ausgaben, pausen, tageskm, tageskmBisher, arbeit, leer,
       vorfaelle: e.filter((x) => x.typ === "vorkommnis").length,
       eurKm: tageskm > 0 ? umsatzDienst / tageskm : null,
       eurStd: arbeit > 0 ? umsatzDienst / (arbeit / 60) : null,
     };
   }
+  // km-Stand eines Eintrags; die Pause zwischen zwei Schichten trägt Ende der ersten + km dazwischen = Start der zweiten
+  function standVon(e) { const st = n(e.km_stand); return st != null && e.typ === "pause" ? st + (n(e.km) || 0) : st; }
   function tankbuch(tage, vorher) {
     const stopps = [];
     for (const t of [...(vorher || []), ...tage]) for (const e of t.eintraege || [])
@@ -1060,8 +1095,8 @@ td small.unter { display: block; font-size: 13px; color: var(--muted); font-weig
   }
   // Zählt jetzt noch die Schicht von gestern? (19.12.: ein vergessenes Tagesende zog sonst alle Fahrten des nächsten Tags mit)
   // Bis 5 Uhr immer; danach nur, solange der letzte Eintrag höchstens drei Stunden her ist. Nach einem Tagesende in der Nacht
-  // bleibt der Tag noch eine halbe Stunde stehen, damit die Bilanz zu sehen ist.
-  const NACHT_BIS = 300, SCHICHT_PAUSE = 180, NACHSCHAU = 30;
+  // bleibt der Tag noch eine Stunde stehen: Ergebnis ansehen, Vergessenes nachtragen.
+  const NACHT_BIS = 300, SCHICHT_PAUSE = 180, NACHSCHAU = 60;
   function schichtVonGestern(g, jetzt) {
     const b = minuten(g?.beginn?.zeit), m = minuten(jetzt);
     if (b == null || m == null) return false;
@@ -1651,8 +1686,8 @@ Regeln:
     $("#fahrt-form").hidden = !auf;
     $("#fahrt-knopf").setAttribute("aria-expanded", String(auf));
     if (!auf) return;
-    if (!$("#km-form").hidden) kmFormAuf(false);
-    $("#ff-kopf").textContent = "Neue Fahrt · " + (S.tagId === S.heute ? "heute" : datumKurz(S.tagId));
+    if (!$("#km-form").hidden) kmFormAuf(null);
+    $("#ff-kopf").textContent = "Neue Fahrt · " + tagName(S.tagId);
     $("#ff-zeit").value = jetztHM();
     chipsAuffrischen();
     $("#ff-preis").focus();
@@ -1689,74 +1724,124 @@ Regeln:
     }
   }
 
-  /* ---------- Anfangs- und Endkilometer (Martin 19.12.: „Button mit Anfangskilometer“) ----------
-     Ein Knopf: vor der Schicht „Anfangskilometer“ (= Tagesbeginn), während der Schicht „Endkilometer“ (= Tagesende). */
-  function kmModus(t, id) {
-    const fertig = t?.beginn && t?.ende;
-    if (t?.beginn && n(t.beginn.km) == null) return { typ: "beginn", ergaenzen: true };
-    if (t?.beginn && !t.ende) return { typ: "ende" };
-    if (t?.ende && n(t.ende.km) == null) return { typ: "ende", ergaenzen: true };
-    if (fertig && !S.folgen && id !== S.heute) return null; // alter Tag mit beiden Ständen
-    return { typ: "beginn" };
-  }
-  // Letzter bekannter km-Stand bis zu diesem Tag (der zeitlich letzte, nicht der größte – ein Tippfehler bliebe sonst ewig stehen)
-  function letzterStand(tage, bis) {
-    let best = null;
+  /* ---------- Der Tag von Start bis Ende (Martin 19.12.: „wann ist Start und wann ist Ende bezeichnen wir hier als Tag“) ----------
+     Anfangskilometer = Tagesbeginn, Endkilometer = Tagesende; dazwischen liegt der Tag, auch über Mitternacht. */
+  // Nachbarstände eines Zeitpunkts: der letzte davor und der erste danach. ohne = der Stand, der gerade geändert wird.
+  function nachbarStaende(tage, datum, minute, ohne) {
+    const schluessel = (d, m) => d + "|" + String(m).padStart(5, "0"), grenze = schluessel(datum, minute);
+    let vor = null, nach = null;
     for (const t of tage || []) {
-      if (t.datum > bis) continue;
-      const nimm = (wert, zeit, vor) => { if (n(wert) == null) return; const k = t.datum + "|" + String(sortSchluessel(zeit, t.beginn?.zeit, vor)).padStart(5, "0"); if (!best || k >= best.k) best = { k, km: n(wert), datum: t.datum }; };
-      if (t.beginn) nimm(t.beginn.km, t.beginn.zeit);
-      for (const e of t.eintraege || []) if (e.typ !== "pause") nimm(e.km_stand, e.zeit, e.vor);
-      if (t.ende) nimm(t.ende.km, t.ende.zeit);
+      const nimm = (typ, wert, zeit, marke) => {
+        if (n(wert) == null || (ohne && t.datum === datum && typ === ohne)) return;
+        const x = { k: schluessel(t.datum, typ === "beginn" ? minuten(zeit) ?? 0 : sortSchluessel(zeit, t.beginn?.zeit, marke)), km: n(wert), datum: t.datum };
+        if (x.k <= grenze) { if (!vor || x.k >= vor.k) vor = x; } else if (!nach || x.k < nach.k) nach = x;
+      };
+      if (t.beginn) nimm("beginn", t.beginn.km, t.beginn.zeit);
+      for (const e of t.eintraege || []) nimm("stand", standVon(e), e.zeit, e.vor);
+      if (t.ende) nimm("ende", t.ende.km, t.ende.zeit);
     }
-    return best;
+    return { vor, nach };
   }
-  function zeigeKmKnopf() {
-    const m = S.db ? kmModus(S.tag, S.tagId) : { typ: "beginn" };
-    $("#km-knopf").hidden = !m;
-    if (m) setze("km-knopf-text", m.typ === "ende" ? "Endkilometer" : "Anfangskilometer");
-    if (!m && !$("#km-form").hidden) kmFormAuf(false);
+  // Ein, zwei Sätze zum Tag: was noch fehlt, sonst Leerfahrten, Vergleich und Sprit
+  function tagSatz(t, k, fruehere, laeuft) {
+    const z = [];
+    if (!t?.beginn) { if (k.fahrten) z.push("Für Kilometer, Zeit und Kilometersatz fehlen die Anfangskilometer."); return z.join(" "); }
+    if (n(t.beginn.km) == null) z.push("Die Zahl bei den Anfangskilometern fehlt noch.");
+    else if (k.tageskm == null) z.push(laeuft ? "Kilometer und Kilometersatz kommen mit den Endkilometern." : "Es fehlen noch die Endkilometer.");
+    else if (k.tageskmBisher) z.push("Kilometer bis zum letzten eingetragenen Stand.");
+    if (t.ende && k.tageskm > 0) {
+      if (k.leer != null && k.besetzt) z.push(km(k.leer) + " von " + km(k.tageskm) + " km leer (" + Math.round((k.leer / k.tageskm) * 100) + " %).");
+      const v = (fruehere || []).filter((x) => x.datum < t.datum && x.ende).map((x) => kennzahlen(x, false)).filter((x) => x.tageskm > 0 && x.umsatzDienst > 0).slice(-10);
+      if (v.length >= 3) z.push("Kilometersatz im Schnitt der letzten " + v.length + " Tage: " + euro(v.reduce((a, x) => a + x.umsatzDienst, 0) / v.reduce((a, x) => a + x.tageskm, 0)) + ".");
+      const tank = tankbuch(fruehere || []).filter((x) => x.seit && x.betrag != null), gefahren = tank.reduce((a, x) => a + x.seit, 0);
+      if (gefahren > 0) { const sprit = (tank.reduce((a, x) => a + x.betrag, 0) / gefahren) * k.tageskm; z.push("Treibstoff etwa " + euro(sprit, true) + ", bleiben " + euro(k.umsatzDienst - sprit, true) + "."); }
+    }
+    if (k.umsatz !== k.umsatzDienst) z.push("Dazu " + euro(k.umsatz - k.umsatzDienst) + " vor dem Start.");
+    return z.join(" ");
   }
+  function zeigeTagfeld(t, k, aktiv) {
+    const id = S.tagId, laeuft = !!t?.beginn && !t.ende && aktiv;
+    const kachel = (kurz, typ, x, datum, dran) => {
+      const b = $("#k" + kurz + "-stand"), hat = n(x?.km) != null;
+      setze("k" + kurz + "-stand", hat ? km(x.km) : "eintragen");
+      b.classList.toggle("fehlt", !hat);
+      setze("k" + kurz + "-zeit", x ? wochentag(datum) + ", " + x.zeit + " Uhr" : typ === "beginn" ? "Start" : laeuft ? "läuft noch" : "Ende");
+      $("#km-" + typ).classList.toggle("dran", dran);
+    };
+    kachel("b", "beginn", t?.beginn, id, !t?.beginn || n(t.beginn.km) == null);
+    kachel("e", "ende", t?.ende, endeDatum(t), !!t?.beginn && (!t.ende || n(t.ende.km) == null));
+    $("#tag-ergebnis").hidden = !t?.beginn && !k.fahrten;
+    $("#km-neu").hidden = !(t?.beginn && t?.ende && (S.folgen || id === S.heute));
+    // Gestern nicht abgeschlossen und heute noch nichts gefahren: daran erinnern
+    const g = S.offen.get(plusTage(S.heute, -1));
+    const offen = id === S.heute && g?.beginn && !g.ende && !istArbeitstag(t);
+    // Noch nichts los heute: das Ergebnis des letzten abgeschlossenen Tags bleibt stehen, bis neu gestartet wird
+    const lt = id === S.heute && !istArbeitstag(t) && !offen ? (S.letzte || []).filter((x) => x.datum < id && x.beginn && x.ende).sort((a, b) => a.datum.localeCompare(b.datum)).pop() : null;
+    $("#letzter-tag").hidden = !lt;
+    if (lt) {
+      const l = kennzahlen(lt, false);
+      $("#letzter-tag").dataset.tag = lt.datum;
+      setze("lt-titel", "Letzter Tag: " + datumKurz(lt.datum) + " " + lt.beginn.zeit + " bis " + (endeDatum(lt) !== lt.datum ? datumKurz(endeDatum(lt)) + " " : "") + lt.ende.zeit);
+      setze("lt-werte", [l.tageskm != null ? km(l.tageskm) + " km" : null, l.arbeit != null ? hm(l.arbeit) + " Std." : null, euro(l.umsatzDienst), l.eurKm != null ? euro(l.eurKm) + " je km" : null].filter(Boolean).join(" · "));
+    }
+    setze("tagsatz", offen ? "Vom " + datumKurz(g.datum) + " fehlen noch die Endkilometer. Einfach auf „Endkilometer“ tippen." : tagSatz(t, k, (S.letzte || []).filter((x) => x.datum !== id).sort((a, b) => a.datum.localeCompare(b.datum)), laeuft));
+  }
+  function tagName(id) { return id === S.heute ? "heute" : S.tag?.beginn && !S.tag.ende && istAktiv(id) ? "laufender Tag" : datumKurz(id); }
   function kmHinweis(text, warn) { const h = $("#kmf-hinweis"); h.textContent = text; h.classList.toggle("warn", !!warn); $("#kmf-speichern").textContent = warn ? "Trotzdem speichern" : "Speichern"; }
-  function kmFormAuf(auf) {
-    $("#km-form").hidden = !auf;
-    $("#km-knopf").setAttribute("aria-expanded", String(auf));
+  // typ = "beginn" oder "ende" öffnet das Formular, null schließt es; neu = nochmals starten, obwohl der Tag schon beendet ist
+  function kmFormAuf(typ, neu) {
+    $("#km-form").hidden = !typ;
+    for (const x of ["beginn", "ende"]) $("#km-" + x).setAttribute("aria-expanded", String(x === typ));
     S.kmForm = null;
-    if (!auf) return;
+    if (!typ) return;
     if (!$("#fahrt-form").hidden) fahrtFormAuf(false);
-    const id = S.tagId, t = S.tag, m = kmModus(t, id);
-    const letzter = letzterStand([...(S.letzte || []).filter((x) => x.datum !== id), ...(t ? [t] : [])], id);
-    S.kmForm = { id, ...m, letzter, gewarnt: null };
-    $("#kmf-kopf").textContent = (m.typ === "ende" ? "Endkilometer" : "Anfangskilometer") + " · " + (id === S.heute || (m.typ === "beginn" && S.folgen && !m.ergaenzen) ? "heute" : datumKurz(id));
-    $("#kmf-stand").value = "";
-    // Alter Tag: die Uhrzeit der ersten bzw. letzten Eintragung vorschlagen, sonst jetzt
-    const zeiten = (t?.eintraege || []).map((x) => x.zeit).filter(Boolean), alt = !istAktiv(id) && id !== S.heute && !S.folgen;
-    $("#kmf-zeit").value = (m.ergaenzen ? t[m.typ].zeit : alt && zeiten.length ? (m.typ === "ende" ? zeiten.at(-1) : zeiten[0]) : null) || jetztHM();
-    kmHinweis(letzter ? "Zuletzt " + km(letzter.km) + " (" + datumKurz(letzter.datum) + ")" : "");
+    const aendern = !neu && !!S.tag?.[typ];
+    const id = aendern ? S.tagId : randTag(typ, jetztHM()), t = id === S.tagId ? S.tag : S.offen.get(id) || null;
+    if (typ === "ende" && !istArbeitstag(t)) { // ohne Start und ohne Fahrt gibt es nichts zu beenden
+      $("#km-form").hidden = true; $("#km-ende").setAttribute("aria-expanded", "false");
+      melde("Zuerst die Anfangskilometer eintragen."); return;
+    }
+    S.kmForm = { id, typ, aendern, tage: [...(S.letzte || []).filter((x) => x.datum !== id), ...(t ? [t] : [])], t, gewarnt: null };
+    $("#kmf-kopf").textContent = (typ === "ende" ? "Endkilometer" : "Anfangskilometer") + " · " + tagName(id);
+    $("#kmf-stand").value = aendern && t[typ].km != null ? String(t[typ].km) : "";
+    // Nachgetragen: die Uhrzeit der ersten bzw. letzten Eintragung vorschlagen, sonst jetzt
+    const zeiten = (t?.eintraege || []).map((x) => x.zeit).filter(Boolean), alt = !istAktiv(id) && id !== S.heute;
+    $("#kmf-zeit").value = (aendern ? t[typ].zeit : alt && zeiten.length ? (typ === "ende" ? zeiten.at(-1) : zeiten[0]) : null) || jetztHM();
+    S.kmForm.jetzt = !aendern && $("#kmf-zeit").value === jetztHM() ? jetztHM() : null;
+    kmHinweis(kmZuletzt());
     $("#kmf-stand").focus();
     $("#km-form").scrollIntoView({ block: "center" });
   }
+  function kmNachbarn() {
+    const k = S.kmForm, zeit = $("#kmf-zeit").value || jetztHM();
+    return nachbarStaende(k.tage, k.id, k.typ === "ende" ? sortSchluessel(zeit, k.t?.beginn?.zeit) : minuten(zeit) ?? 0, k.aendern ? k.typ : null);
+  }
+  function kmZuletzt() { const { vor } = kmNachbarn(); return vor ? "Zuletzt " + km(vor.km) + " (" + datumKurz(vor.datum) + ")" : ""; }
   async function kmEintragen() {
     const k = S.kmForm;
     if (S.beschaeftigt || !k) return;
     if (!S.db) { melde("Speichern geht hier gerade nicht."); return; }
+    if (k.jetzt && $("#kmf-zeit").value === k.jetzt) $("#kmf-zeit").value = k.jetzt = jetztHM();
     const roh = $("#kmf-stand").value.replace(/[^\d]/g, ""), stand = roh ? Number(roh) : null, zeit = $("#kmf-zeit").value || jetztHM();
     if (!stand) { melde("Bitte den km-Stand eingeben."); $("#kmf-stand").focus(); return; }
-    // Tippfehler abfangen: kleiner als der letzte Stand oder weit darüber – einmal nachfragen, dann gilt es
-    if (k.letzter && k.gewarnt !== stand && (stand < k.letzter.km || stand - k.letzter.km > KM_GROSS)) {
+    // Tippfehler abfangen: kleiner als der Stand davor, weit darüber oder größer als der danach – einmal nachfragen, dann gilt es
+    const { vor, nach } = kmNachbarn();
+    const falsch = vor && (stand < vor.km || stand - vor.km > KM_GROSS) ? "zuletzt " + km(vor.km) + " am " + datumKurz(vor.datum) : nach && stand > nach.km ? "danach " + km(nach.km) + " am " + datumKurz(nach.datum) : null;
+    if (falsch && k.gewarnt !== stand) {
       k.gewarnt = stand;
-      kmHinweis("Passt nicht zum letzten Stand: zuletzt " + km(k.letzter.km) + " am " + datumKurz(k.letzter.datum) + ", jetzt " + km(stand) + ". Bitte nachsehen.", true);
+      kmHinweis("Passt nicht zusammen: " + falsch + ", hier " + km(stand) + ". Bitte nachsehen.", true);
       return;
     }
     S.beschaeftigt = true;
     const knopf = $("#kmf-speichern");
     knopf.disabled = true;
     try {
-      const aktion = k.ergaenzen ? { aktion: "aendern", id: k.typ, felder: { zeit, km_stand: stand } } : { aktion: "neu", eintrag: { typ: k.typ, zeit, km_stand: stand } };
+      const bilanz = k.typ === "ende" || k.t?.auswertung?.art === "bilanz";
+      const aktion = k.aendern ? { aktion: "aendern", id: k.typ, felder: { zeit, km_stand: stand } } : { aktion: "neu", eintrag: { typ: k.typ, zeit, km_stand: stand } };
       const { texte, undo, endeTag } = await anwenden([aktion], "Formular: " + (k.typ === "ende" ? "Endkilometer " : "Anfangskilometer ") + km(stand));
       protokoll("km-formular", { art: k.typ, ergebnisse: texte.length });
-      if (k.typ === "ende" && !S.sample) bilanzSchreiben(endeTag || k.id).catch(() => {});
-      kmFormAuf(false);
+      if (bilanz && !S.sample) bilanzSchreiben(endeTag || k.id).catch(() => {});
+      kmFormAuf(null);
       quittiere(texte, "formular", async () => { for (const u of undo.reverse()) await u(); $("#quittung").hidden = true; melde("Zurückgenommen."); });
     } catch (err) {
       melde("Nicht gespeichert: " + fehlerText(err) + " Die Angaben bleiben stehen.");
@@ -1966,17 +2051,21 @@ Regeln:
   function zeigeTag() {
     const id = S.tagId, t = S.tag, aktiv = istAktiv(id);
     const istHeute = id === S.heute, istGestern = id === plusTage(S.heute, -1);
-    setze("tag-titel", istHeute ? "Heute" : istGestern ? "Gestern" : datumKurz(id));
-    setze("tag-unter", datumLang(id));
+    // Der Tag geht von Start bis Ende: nach Mitternacht ist es noch derselbe, laufende Tag
+    const nachts = istGestern && aktiv && t?.beginn && !t.ende;
+    setze("tag-titel", istHeute ? "Heute" : nachts ? "Laufender Tag" : istGestern ? "Gestern" : datumKurz(id));
+    setze("tag-unter", t?.beginn && t?.ende && endeDatum(t) !== id ? datumKurz(id) + " " + t.beginn.zeit + " bis " + datumKurz(endeDatum(t)) + " " + t.ende.zeit : datumLang(id));
     const pille = $("#tag-pille");
     if (t?.beginn && !t?.ende) { pille.textContent = (aktiv ? "läuft seit " : "offen seit ") + t.beginn.zeit; pille.className = "pille" + (aktiv ? " laeuft" : ""); }
     else if (t?.ende) { pille.textContent = "beendet " + t.ende.zeit; pille.className = "pille"; }
-    else { pille.textContent = t?.eintraege?.length ? "ohne Beginn" : "nicht begonnen"; pille.className = "pille"; }
+    else { pille.textContent = t?.eintraege?.length ? "ohne Start" : "nicht gestartet"; pille.className = "pille"; }
     $("#tag-vor").disabled = id >= S.heute;
 
-    zeigeKmKnopf();
-    const k = kennzahlen(t, aktiv);
-    setze("m-umsatz", euro(k.umsatz, k.umsatz >= 1000));
+    const k = kennzahlen(t, aktiv), einnahmen = t?.beginn ? k.umsatzDienst : k.umsatz;
+    zeigeTagfeld(t, k, aktiv);
+    setze("m-umsatz", euro(einnahmen, einnahmen >= 1000));
+    setze("m-jefahrt", k.fahrten ? euro(k.umsatz / k.fahrten) : "–");
+    setze("m-eurbesetzt", k.besetzt ? euro(k.umsatzMitKm / k.besetzt) : "–");
     setze("m-fahrten", String(k.fahrten));
     setze("m-km", k.tageskm != null ? km(k.tageskm) + (k.tageskmBisher ? "+" : "") : "–");
     setze("m-zeit", hm(k.arbeit));
@@ -1986,7 +2075,7 @@ Regeln:
     setze("m-ausgaben", k.ausgaben ? euro(k.ausgaben) : "–");
     setze("m-besetzt", k.besetzt ? km(k.besetzt) : "–");
     setze("m-leer", k.leer != null ? km(k.leer) : "–");
-    setze("m-eurkm", k.eurKm != null ? zahl2.format(k.eurKm) : "–");
+    setze("m-eurkm", k.eurKm != null ? euro(k.eurKm) : "–");
     setze("m-eurstd", k.eurStd != null ? euro(k.eurStd, true) : "–");
     setze("m-pausen", k.pausen ? k.pausen + " min" : "–");
     document.querySelectorAll("#ansicht-heute .meter .wert").forEach((w) => w.classList.toggle("leer", w.querySelector("b").textContent === "–"));
@@ -2489,11 +2578,12 @@ Regeln:
     const mehr = (zahl, eins, viele) => zahl + " " + (zahl === 1 ? eins : viele);
     const z = [];
     z.push(mehr(k.fahrten, "Fahrt", "Fahrten") + ", Umsatz " + euro(k.umsatz) + (k.fahrten ? " (bar " + euro(k.bar) + ", Karte/Rechnung " + euro(k.unbar) + ")" : "") + (k.trinkgeld ? ", dazu " + euro(k.trinkgeld) + " Trinkgeld" : "") + ".");
+    if (t?.beginn && t?.ende) z.unshift("Start " + wochentag(t.datum) + " " + t.beginn.zeit + ", Ende " + wochentag(endeDatum(t)) + " " + t.ende.zeit + ".");
     const teile = [];
     if (k.tageskm != null) teile.push(km(k.tageskm) + " km" + (k.besetzt && k.leer != null ? ", davon " + km(k.leer) + " leer" : ""));
     if (k.arbeit != null) teile.push(hm(k.arbeit) + " Std. gearbeitet" + (k.pausen ? " (ohne " + k.pausen + " min Pause)" : ""));
     if (k.eurStd != null) teile.push(euro(k.eurStd, true) + " je Stunde");
-    if (k.eurKm != null) teile.push(zahl2.format(k.eurKm) + " € je km");
+    if (k.eurKm != null) teile.push("Kilometersatz " + euro(k.eurKm));
     if (teile.length) z.push(teile.join(", ") + ".");
     if (k.ausgaben) z.push("Ausgaben " + euro(k.ausgaben) + ", bleiben " + euro(k.umsatz + k.trinkgeld - k.ausgaben) + ".");
     // km-Stand gegen den letzten Feierabend und in sich (30.11.)
@@ -2661,9 +2751,9 @@ Nichts erfinden. Keine Aussagen über Tarife, Steuern oder Recht.`;
     if (id > S.heute) id = S.heute;
     const neu = id !== S.tagId;
     S.tagId = id;
-    if (!$("#fahrt-form").hidden) $("#ff-kopf").textContent = "Neue Fahrt · " + (id === S.heute ? "heute" : datumKurz(id));
+    if (!$("#fahrt-form").hidden) $("#ff-kopf").textContent = "Neue Fahrt · " + tagName(id);
     if (!vonSelbst) S.folgen = id === aktiverTag();
-    if (neu && !$("#km-form").hidden) kmFormAuf(false);
+    if (neu && !$("#km-form").hidden) kmFormAuf(null);
     if (neu) { S.tag = null; S.offenAuf = null; S.loeschSicher = false; if (S.db) aboTag(id); }
     zeigeTag();
   }
@@ -2726,10 +2816,12 @@ Nichts erfinden. Keine Aussagen über Tarife, Steuern oder Recht.`;
     Object.defineProperty(feld, "value", { configurable: true, get() { return v.get.call(feld); }, set(x) { v.set.call(feld, x); chipsAuffrischen("eingabe"); } });
   }
   chipsAuffrischen();
-  $("#km-knopf").addEventListener("click", () => kmFormAuf($("#km-form").hidden));
-  $("#kmf-abbrechen").addEventListener("click", () => kmFormAuf(false));
+  for (const x of ["beginn", "ende"]) $("#km-" + x).addEventListener("click", () => kmFormAuf(S.kmForm?.typ === x ? null : x));
+  $("#letzter-tag").addEventListener("click", (ev) => waehleTag(ev.currentTarget.dataset.tag));
+  $("#km-neu").addEventListener("click", () => kmFormAuf("beginn", true));
+  $("#kmf-abbrechen").addEventListener("click", () => kmFormAuf(null));
   $("#kmf-speichern").addEventListener("click", () => kmEintragen());
-  $("#kmf-stand").addEventListener("input", () => { const k = S.kmForm; if (k?.gewarnt != null) { k.gewarnt = null; kmHinweis(k.letzter ? "Zuletzt " + km(k.letzter.km) + " (" + datumKurz(k.letzter.datum) + ")" : ""); } });
+  $("#kmf-stand").addEventListener("input", () => { const k = S.kmForm; if (k?.gewarnt != null) { k.gewarnt = null; kmHinweis(kmZuletzt()); } });
   $("#km-form").addEventListener("keydown", (ev) => { if (ev.key === "Enter") { ev.preventDefault(); kmEintragen(); } });
   $("#fahrt-knopf").addEventListener("click", () => fahrtFormAuf($("#fahrt-form").hidden));
   $("#ff-abbrechen").addEventListener("click", () => fahrtFormAuf(false));
