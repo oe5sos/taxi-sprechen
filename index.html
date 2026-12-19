@@ -13,7 +13,7 @@
 (() => {
   "use strict";
   // Immer die neueste Fassung: GitHub Pages lässt die Seite bis zu 10 min im Zwischenspeicher (25.11.).
-  const BAU = "b780a39e2e";
+  const BAU = "b78705406b";
   function neuesteFassung() {
     try {
       fetch("version.json?t=" + Date.now(), { cache: "no-store" }).then((r) => r.json()).then((j) => {
@@ -852,7 +852,7 @@ td small.unter { display: block; font-size: 13px; color: var(--muted); font-weig
   const ZAHLART_NAME = { bar: "bar", karte: "Karte", rechnung: "Rechnung", "überweisung": "Überweisung" };
 
   /* ---------- Ablaufprotokoll (nur Abläufe, keine gesprochenen Inhalte) ---------- */
-  const FASSUNG = "App 19.12. 10:25";
+  const FASSUNG = "App 19.12. 11:39";
   const D = {
     id: "d-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), fassung: FASSUNG, start: new Date().toISOString(),
     ua: navigator.userAgent, vollbild: !!navigator.standalone || (window.matchMedia && matchMedia("(display-mode: standalone)").matches),
@@ -949,6 +949,8 @@ td small.unter { display: block; font-size: 13px; color: var(--muted); font-weig
       const staende = e.map((x) => n(x.km_stand)).filter((v) => v != null && v >= bKm);
       if (staende.length) { tageskm = Math.max(...staende) - bKm; tageskmBisher = true; }
     }
+    // Zwischen zwei Schichten am selben Tag gefahrene km sind keine Dienst-km (19.12.)
+    if (tageskm != null) tageskm = Math.max(0, tageskm - e.filter((x) => x.typ === "pause" && n(x.km) > 0).reduce((a, x) => a + n(x.km), 0));
     let arbeit = null;
     if (t?.beginn?.zeit) {
       if (t.ende?.zeit) arbeit = dauer(t.beginn.zeit, t.ende.zeit);
@@ -993,6 +995,10 @@ td small.unter { display: block; font-size: 13px; color: var(--muted); font-weig
         if (ende != null && bb != null) { s.km = bb - ende; s.art = s.km < 0 ? "widerspruch" : s.km === 0 ? "gleich" : s.km > KM_GROSS ? "gross" : "luecke"; }
         liste.push(s);
       }
+      for (const p of b.eintraege || []) if (p.typ === "pause" && n(p.km) != null && n(p.km_stand) != null) {
+        const s = { von: b.datum, bis: b.datum, monat, ende: n(p.km_stand), beginn: n(p.km_stand) + n(p.km), km: n(p.km) };
+        liste.push({ ...s, art: s.km < 0 ? "widerspruch" : s.km === 0 ? "gleich" : s.km > KM_GROSS ? "gross" : "luecke" });
+      }
       if (bb != null && be != null && be < bb) liste.push({ von: b.datum, bis: b.datum, monat, ende: be, beginn: bb, km: null, art: "tag" });
     });
     return liste;
@@ -1022,8 +1028,30 @@ td small.unter { display: block; font-size: 13px; color: var(--muted); font-weig
     const heute = S.heute, gestern = plusTage(heute, -1);
     const h = S.offen.get(heute), g = S.offen.get(gestern);
     if (h?.beginn) return heute;
-    if (g?.beginn && !g?.ende) return gestern;
-    return heute;
+    return schichtVonGestern(g, jetztHM()) ? gestern : heute;
+  }
+  // Zählt jetzt noch die Schicht von gestern? (19.12.: ein vergessenes Tagesende zog sonst alle Fahrten des nächsten Tags mit)
+  // Bis 5 Uhr immer; danach nur, solange der letzte Eintrag höchstens drei Stunden her ist. Nach einem Tagesende in der Nacht
+  // bleibt der Tag noch eine halbe Stunde stehen, damit die Bilanz zu sehen ist.
+  const NACHT_BIS = 300, SCHICHT_PAUSE = 180, NACHSCHAU = 30;
+  function schichtVonGestern(g, jetzt) {
+    const b = minuten(g?.beginn?.zeit), m = minuten(jetzt);
+    if (b == null || m == null) return false;
+    const e = minuten(g.ende?.zeit);
+    if (g.ende) return e != null && e < b && m >= e && m - e <= NACHSCHAU;
+    if (m < NACHT_BIS) return true;
+    const letzter = Math.max(b, ...(g.eintraege || []).map((x) => sortSchluessel(x.zeit, g.beginn.zeit)));
+    return m + 1440 - letzter <= SCHICHT_PAUSE;
+  }
+  // Unter welchen Tag gehört ein neues „Tagesbeginn“/„Tagesende“? Nur, wenn nicht absichtlich ein älterer Tag offen ist.
+  function randTag(typ, zeit) {
+    const heute = S.heute, gestern = plusTage(heute, -1), h = S.offen.get(heute), g = S.offen.get(gestern);
+    if (!S.folgen || ![heute, gestern].includes(S.tagId)) return S.tagId;
+    // Neuer Beginn, obwohl gestern noch offen ist: neue Schicht. Liegt die Uhrzeit erst später („17 Uhr“ um halb eins), ist gestern gemeint.
+    if (typ === "beginn" && S.tagId === gestern && g?.beginn && (minuten(zeit) ?? 0) <= minuten(jetztHM())) return heute;
+    // Ende nachgetragen, heute weder begonnen noch gefahren: gehört zur offenen Schicht von gestern
+    if (typ === "ende" && S.tagId === heute && g?.beginn && !g.ende && !istArbeitstag(h)) return gestern;
+    return S.tagId;
   }
   function istAktiv(id) { return id === aktiverTag(); }
 
@@ -1347,6 +1375,7 @@ Regeln:
   async function anwenden(aktionen, gesagt) {
     const texte = [], undo = [];
     const proTag = new Map();
+    let endeTag = null;
     for (const a of aktionen) {
       const id = a.id ? String(a.id) : null;
       if (a.aktion === "neu" && a.eintrag.typ === "termin") {
@@ -1372,6 +1401,8 @@ Regeln:
       let tag = S.tagId;
       const anderer = a.aktion === "neu" ? String(a.datum || a.eintrag?.datum || "") : "";
       if (/^\d{4}-\d{2}-\d{2}$/.test(anderer) && anderer <= S.heute) tag = anderer;
+      else if (a.aktion === "neu" && ["beginn", "ende"].includes(a.eintrag?.typ)) tag = randTag(a.eintrag.typ, a.eintrag.zeit || jetztHM());
+      if (a.eintrag?.typ === "ende") endeTag = tag;
       if (a.eintrag) delete a.eintrag.datum;
       if (!proTag.has(tag)) proTag.set(tag, []);
       proTag.get(tag).push(a);
@@ -1382,7 +1413,27 @@ Regeln:
       const vorsatz = tag !== S.tagId ? datumKurz(tag) + ": " : "";
       for (const x of ergebnis || []) texte.push(vorsatz + x);
     }
-    return { texte, undo };
+    return { texte, undo, endeTag };
+  }
+  // „Tagesbeginn“, obwohl der Tag schon einen hat (19.12.). Text zurück = erledigt, null = der neue Beginn ersetzt den alten (Verbesserung).
+  function zweiterBeginn(t, e) {
+    const b = minuten(t.beginn?.zeit), neu = minuten(e.zeit), ende = minuten(t.ende?.zeit);
+    if (b == null || neu == null || neu <= b) return null;
+    if (t.ende) {
+      if (ende == null || ende < b || neu < ende) return null;
+      // Zweite Schicht am selben Tag: die Zeit dazwischen wird zur Pause, das Ende ist wieder offen
+      const pause = { id: neueId(), typ: "pause", zeit: t.ende.zeit, dauer_min: neu - ende, text: "zwischen den Schichten", gesagt: e.gesagt };
+      const alt = n(t.ende.km), stand = n(e.km_stand);
+      if (alt != null) pause.km_stand = alt;
+      if (alt != null && stand != null) pause.km = stand - alt;
+      t.ende = null;
+      t.eintraege.push(pause);
+      sortiere(t);
+      return "Zweite Schicht ab " + e.zeit + (stand != null ? ", km-Stand " + km(stand) : "");
+    }
+    if (!t.eintraege.some((x) => x.typ === "fahrt" && minuten(x.zeit) >= b && minuten(x.zeit) <= neu)) return null;
+    if (e.km_stand != null) { t.eintraege.push({ ...e, typ: "kmstand" }); sortiere(t); }
+    return "Läuft schon seit " + t.beginn.zeit + (e.km_stand != null ? " – km-Stand " + km(e.km_stand) + " eingetragen" : " – Beginn bleibt");
   }
   function wendeAn(t, a, gesagt) {
     if (a.aktion === "loeschen") {
@@ -1411,6 +1462,8 @@ Regeln:
     const e = bereinigeEintrag(a.eintrag, gesagt);
     if (a.beleg) e.beleg = a.beleg;
     if (e.typ === "beginn" || e.typ === "ende") {
+      const zweiter = e.typ === "beginn" ? zweiterBeginn(t, e) : null;
+      if (zweiter) return zweiter;
       t[e.typ] = { zeit: e.zeit, km: e.km_stand ?? t[e.typ]?.km ?? null };
       return kurzText(e);
     }
@@ -1435,10 +1488,10 @@ Regeln:
     try {
       const v = await verstehen(text);
       const aktionen = richtpreiseSetzen(anBelegHaengen(v.aktionen, text)), quelle = v.quelle;
-      const { texte, undo } = await anwenden(aktionen, text);
+      const { texte, undo, endeTag } = await anwenden(aktionen, text);
       protokoll("eingetragen", { quelle, aktionen: aktionen.length, ergebnisse: texte.length });
       // Feierabend gesagt: die Bilanz steht gleich unten (ohne Claude) (30.11.)
-      if (!S.sample && aktionen.some((a) => (a.aktion === "neu" && a.eintrag?.typ === "ende" && !a.datum) || (a.aktion === "aendern" && a.id === "ende") || (a.aktion === "neu" && a.eintrag?.typ === "kassa" && S.tag?.ende))) bilanzSchreiben(S.tagId).catch(() => {});
+      if (!S.sample && aktionen.some((a) => (a.aktion === "neu" && a.eintrag?.typ === "ende" && !a.datum) || (a.aktion === "aendern" && a.id === "ende") || (a.aktion === "neu" && a.eintrag?.typ === "kassa" && S.tag?.ende))) bilanzSchreiben(endeTag || S.tagId).catch(() => {});
       feld.value = "";
       $("#vorlaeufig").textContent = "";
       if (texte.length) {
@@ -1871,7 +1924,7 @@ Regeln:
         if (e.km_stand != null) info.push("km-Stand " + km(e.km_stand));
         if (e.zahlart) info.push(esc(ZAHLART_NAME[e.zahlart] || e.zahlart));
         betrag = e.betrag != null ? "−" + euro(e.betrag) : "";
-      } else if (e.typ === "pause") { titel = "Pause"; if (e.dauer_min != null) info.push(e.dauer_min + " min"); }
+      } else if (e.typ === "pause") { titel = "Pause"; if (e.dauer_min != null) info.push(e.dauer_min >= 120 ? hm(e.dauer_min) + " Std." : e.dauer_min + " min"); if (e.text) info.push(e.text); }
       else if (e.typ === "kmstand") { titel = "km-Stand " + km(e.km_stand); }
       else if (e.typ === "kassa") { titel = e.was === "Wechselgeld" ? "Wechselgeld" : "Kassa gezählt"; marker = "Kassa"; betrag = euro(e.betrag); }
       else if (e.typ === "vorkommnis") { klasse = " vorfall"; marker = e.kategorie || "Vorkommnis"; titel = esc(e.text || "Vorkommnis"); if (e.km_stand != null) info.push("km-Stand " + km(e.km_stand)); }
@@ -2137,7 +2190,7 @@ Regeln:
       // Zwei Spalten, damit es am Handy ohne Seitwärtsschieben passt: Zeitraum mit km-Ständen darunter, rechts das Ergebnis
       $("#kmluecken-tabelle").innerHTML = kz.luecken.map((s) => {
         const tag = s.art === "tag";
-        const zeit = tag ? datumKurz(s.von) + ", selber Tag" : datumKurz(s.von) + " → " + datumKurz(s.bis);
+        const zeit = tag ? datumKurz(s.von) + ", selber Tag" : s.von === s.bis ? datumKurz(s.von) + ", zwischen den Schichten" : datumKurz(s.von) + " → " + datumKurz(s.bis);
         const stand = tag ? "Beginn " + km(s.beginn) + ", Ende " + km(s.ende) : (s.ende != null ? km(s.ende) : "?") + " → " + (s.beginn != null ? km(s.beginn) : "?");
         const wert = s.art === "luecke" ? km(s.km) + " km" : s.art === "gleich" ? "0 km" : s.art === "fehlt" ? "km fehlt" : tag ? "prüfen" : km(s.km) + " · prüfen";
         const warn = s.art !== "luecke" && s.art !== "gleich";
@@ -2333,7 +2386,8 @@ Regeln:
     // km-Stand gegen den letzten Feierabend und in sich (30.11.)
     const vorTag = (vorher || []).filter((x) => x.datum < t.datum && istArbeitstag(x)).sort((a, b) => a.datum.localeCompare(b.datum)).pop();
     for (const s of kmLuecken([t], vorTag ? [vorTag] : []).filter((x) => x.bis === t.datum)) {
-      if (s.art === "luecke") z.push("Seit dem Feierabend am " + datumKurz(s.von) + " " + km(s.km) + " km dazwischen (privat oder nicht eingetragen).");
+      if (s.von === s.bis && s.art !== "tag") { if (s.km) z.push("Zwischen den Schichten " + km(s.km) + " km" + (s.art === "luecke" ? " (privat oder nicht eingetragen)." : " – km-Stand bitte prüfen.")); }
+      else if (s.art === "luecke") z.push("Seit dem Feierabend am " + datumKurz(s.von) + " " + km(s.km) + " km dazwischen (privat oder nicht eingetragen).");
       else if (s.art === "widerspruch") z.push("km-Stand bei Beginn (" + km(s.beginn) + ") ist kleiner als beim Feierabend am " + datumKurz(s.von) + " (" + km(s.ende) + ") – bitte prüfen.");
       else if (s.art === "gross") z.push("Seit dem Feierabend am " + datumKurz(s.von) + " wären es " + km(s.km) + " km – stimmt der km-Stand bei Beginn (" + km(s.beginn) + ")?");
       else if (s.art === "tag") z.push("km-Stand bei Ende (" + km(s.ende) + ") ist kleiner als bei Beginn (" + km(s.beginn) + ") – bitte prüfen.");
@@ -2617,8 +2671,17 @@ Nichts erfinden. Keine Aussagen über Tarife, Steuern oder Recht.`;
   setInterval(() => {
     const h = isoDatum(new Date());
     if (h !== S.heute) { S.heute = h; if (S.db) aboOffen(); }
+    tagNachziehen();
     if (!$("#ansicht-heute").hidden && !S.offenAuf) zeigeTag();
   }, 30000);
+  // Auch ohne neue Daten auf den richtigen Tag wechseln (vergessenes Tagesende) – gleich beim Öffnen, nicht erst nach 30 s
+  function tagNachziehen() { if (S.db && S.folgen && !S.offenAuf && !S.beschaeftigt && S.tagId !== aktiverTag()) waehleTag(aktiverTag(), true); }
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState !== "visible") return;
+    const h = isoDatum(new Date());
+    if (h !== S.heute) { S.heute = h; if (S.db) aboOffen(); }
+    tagNachziehen();
+  });
 
   /* ---------- Start ---------- */
   window.__zeigeZustand = () => zeigeZustand();
