@@ -13,7 +13,7 @@
 (() => {
   "use strict";
   // Immer die neueste Fassung: GitHub Pages lässt die Seite bis zu 10 min im Zwischenspeicher (25.11.).
-  const BAU = "26cc0656dd";
+  const BAU = "1c0eb19261";
   function neuesteFassung() {
     try {
       fetch("version.json?t=" + Date.now(), { cache: "no-store" }).then((r) => r.json()).then((j) => {
@@ -34,8 +34,12 @@
   try { pin = localStorage.getItem("tb-pin"); } catch {}
 
   async function ruf(a) {
-    const r = await fetch(GOOGLE_URL, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(Object.assign({}, a, { pin })), redirect: "follow" });
-    const j = await r.json();
+    const ab = new AbortController(), zeit = setTimeout(() => ab.abort(), a.base64 ? 180000 : 60000); // eine hängende Anfrage darf den Abgleich nicht für immer anhalten
+    let j;
+    try {
+      const r = await fetch(GOOGLE_URL, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(Object.assign({}, a, { pin })), redirect: "follow", signal: ab.signal });
+      j = await r.json();
+    } finally { clearTimeout(zeit); }
     if (!j.ok) throw { code: j.fehler === "pin" ? "pin" : "unavailable", message: j.fehler };
     return j;
   }
@@ -73,7 +77,7 @@
     const d = {
       id, path: pfad,
       async get() { if (!aktiv) return snapDoc(id, false); const x = lese(coll, id); return snapDoc(id, !!x, x); },
-      async set(daten) { if (!aktiv) return; legeAb(coll, id, kopie(daten)); merke({ aktion: "set", sammlung: coll, id }); anstossen(); },
+      async set(daten) { if (!aktiv) return; const neu = kopie(daten); if (coll === "tage") neu.geraet = GERAET; legeAb(coll, id, neu); merke({ aktion: "set", sammlung: coll, id }); anstossen(); },
       async update(teil) { if (!aktiv) return; const x = lese(coll, id); if (!x) throw { code: "invalid_argument" }; await d.set(Object.assign(x, teil)); },
       async delete() { if (!aktiv) return; localStorage.removeItem(schluessel(coll, id)); merke({ aktion: "delete", sammlung: coll, id }); anstossen(); },
       onSnapshot(next) {
@@ -147,76 +151,217 @@
     return new Blob([Uint8Array.from(atob(j.base64), (c) => c.charCodeAt(0))], { type: j.mime || "image/jpeg" });
   };
 
-  // ---------- Sicherung nach Google: still im Hintergrund, nur wenn eingerichtet ----------
+  // ---------- Abgleich iPhone ↔ Mac über Google (eigene Datei: abgleich.js, wird von app_bauen.py eingesetzt) ----------
+  // [mischen-anfang]
+  // Ein Tag wird Eintrag für Eintrag zusammengeführt (20.12.): bis dahin gewann immer der ganze Tag des jüngeren Geräts,
+  // und eine Fahrt, die nur am anderen Gerät stand, war weg. `basis` ist der Abdruck des Stands, den beide zuletzt
+  // gemeinsam hatten: damit ist klar, ob ein Eintrag hier neu oder dort gelöscht ist.
+  const Mischen = (() => {
+    const FELDER = ["beginn", "ende", "auswertung"];
+    const fest = (x) => Array.isArray(x) ? "[" + x.map(fest).join(",") + "]"
+      : x && typeof x === "object" ? "{" + Object.keys(x).filter((k) => x[k] !== undefined).sort().map((k) => JSON.stringify(k) + ":" + fest(x[k])).join(",") + "}"
+      : JSON.stringify(x === undefined ? null : x);
+    function kurz(x) {
+      const s = fest(x);
+      let a = 0xdeadbeef, b = 0x41c6ce57;
+      for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); a = Math.imul(a ^ c, 2654435761); b = Math.imul(b ^ c, 1597334677); }
+      a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909);
+      b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909);
+      return (4294967296 * (2097151 & b) + (a >>> 0)).toString(36);
+    }
+    const liste = (t) => (t && Array.isArray(t.eintraege) ? t.eintraege : []);
+    const kennung = (e) => (e && e.id ? String(e.id) : "h" + kurz(e));
+    const feld = (t, f) => (t && t[f] != null ? kurz(t[f]) : "");
+    function abdruck(t) {
+      const k = {}, e = {};
+      for (const f of FELDER) k[f] = feld(t, f);
+      for (const x of liste(t)) e[kennung(x)] = kurz(x);
+      return { k, e };
+    }
+    const stand = (t) => kurz(abdruck(t));          // gleicher Inhalt = gleicher Stand, ohne Uhrzeit, Gerät und Reihenfolge
+    const gleich = (a, b) => stand(a) === stand(b);
+    const nurIn = (a, b) => { const da = new Set(liste(b).map(kennung)); return liste(a).map(kennung).filter((i) => !da.has(i)); };
+    const min = (z) => { const m = /^(\d{1,2}):(\d{2})/.exec(String(z || "")); return m ? Number(m[1]) * 60 + Number(m[2]) : null; };
+    const platz = (e, beginn) => { const m = min(e.zeit) ?? 0, b = min(beginn && beginn.zeit); return b != null && m < b - 60 && !e.vor ? m + 1440 : m; };
+
+    // hier/dort: zwei Fassungen desselben Tags. basis: Abdruck oder null (Gerät neu verbunden).
+    // woanders(id): Eintrag steht inzwischen unter einem anderen Tag (nur ohne Basis gefragt).
+    function zusammen(hier, dort, basis, woanders) {
+      const hierNeuer = String(hier.geaendert || "") >= String(dort.geaendert || "");
+      const waehle = (h, d, b) => {                 // h, d, b: Abdrücke; b undefined = kein gemeinsamer Stand bekannt
+        if (h === d) return "hier";
+        if (b !== undefined) { if (h === b) return "dort"; if (d === b) return "hier"; }
+        else { if (h === "") return "dort"; if (d === "") return "hier"; } // nie ein Start oder Ende verlieren
+        return hierNeuer ? "hier" : "dort";
+      };
+      const tag = Object.assign({}, hierNeuer ? dort : hier, hierNeuer ? hier : dort);
+      for (const f of FELDER) {
+        const aus = waehle(feld(hier, f), feld(dort, f), basis ? basis.k[f] || "" : undefined) === "hier" ? hier : dort;
+        if (f in aus) tag[f] = aus[f]; else delete tag[f];
+      }
+      const H = new Map(liste(hier).map((x) => [kennung(x), x])), D = new Map(liste(dort).map((x) => [kennung(x), x]));
+      const nimm = new Map();
+      for (const i of new Set([...(hierNeuer ? H : D).keys(), ...(hierNeuer ? D : H).keys()])) {
+        const h = H.get(i), d = D.get(i), b = basis ? basis.e[i] : undefined;
+        if (h && d) { nimm.set(i, waehle(kurz(h), kurz(d), b) === "hier" ? h : d); continue; }
+        const x = h || d;
+        if (b !== undefined && kurz(x) === b) continue;                       // auf der anderen Seite gelöscht
+        if (!basis && h && woanders && woanders(i)) continue;                 // inzwischen unter einen anderen Tag gelegt
+        nimm.set(i, x);
+      }
+      tag.eintraege = [...nimm.values()].map((x, n) => [platz(x, tag.beginn), n, x]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map((x) => x[2]);
+      return { tag, wieHier: gleich(tag, hier), wieDort: gleich(tag, dort) };
+    }
+    function zahlen(t) {
+      const f = liste(t).filter((x) => x && x.typ === "fahrt");
+      return { eintraege: liste(t).length, fahrten: f.length, euro: Math.round(f.reduce((s, x) => s + (Number(x.preis) || 0), 0) * 100) / 100 };
+    }
+    return { abdruck, stand, gleich, nurIn, zusammen, zahlen, kurz };
+  })();
+  // [mischen-ende]
+
+  const GERAET = /iPhone/.test(navigator.userAgent) ? "iPhone" : /iPad/.test(navigator.userAgent) || (/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1) ? "iPad" : /Mac/.test(navigator.userAgent) ? "Mac" : "anderes Gerät";
+  const DATUM = /^\d{4}-\d{2}-\d{2}$/;
+  const BASIS = "tbb:"; // Abdruck des zuletzt gemeinsamen Stands je Tag
+  const basisLesen = (id) => { try { const s = localStorage.getItem(BASIS + id); return s ? JSON.parse(s) : null; } catch { return null; } };
+  const basisMerken = (id, t) => { try { if (t) localStorage.setItem(BASIS + id, JSON.stringify(Mischen.abdruck(t))); else localStorage.removeItem(BASIS + id); } catch {} };
+
   const WS = "tb-warteschlange";
   const schlange = () => { try { return JSON.parse(localStorage.getItem(WS) || "[]"); } catch { return []; } };
   const schlangeSchreiben = (q) => { try { localStorage.setItem(WS, JSON.stringify(q)); } catch {} };
-  let inArbeit = null;
-  function merke(op) {
+  let inArbeit = null, laeuft = false, nochmal = false, folge = 0;
+  function einreihen(op) {
     const q = schlange();
     if (op.aktion !== "beleg" && q.some((x) => x.aktion === op.aktion && x.sammlung === op.sammlung && x.id === op.id && x.n !== inArbeit)) return; // liest beim Senden ohnehin den neuesten Stand
     op.n = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
     q.push(op); schlangeSchreiben(q);
-    setTimeout(() => abgleich(), 800);
   }
-  let laeuft = false;
-  let abgleich = async function () {
-    if (!pin || laeuft || navigator.onLine === false) return;
-    laeuft = true;
-    try {
-      for (let runde = 0; runde < 200; runde++) {
-        const op = schlange()[0];
-        if (!op) break;
-        inArbeit = op.n;
-        if (op.aktion === "set") {
-          const x = lese(op.sammlung, op.id);
-          if (x) {
-            const j = await ruf({ aktion: "set", sammlung: op.sammlung, id: op.id, daten: x });
-            if (op.sammlung === "termine" && j.daten) {
-              const l = lese("termine", op.id);
-              if (l) { for (const k of ["kalender_uid", "sync", "kalender_fehler"]) if (k in j.daten) l[k] = j.daten[k]; legeAb("termine", op.id, l); anstossen(); }
-            }
-          }
-        } else if (op.aktion === "delete") {
-          await ruf({ aktion: "delete", sammlung: op.sammlung, id: op.id });
-        } else if (op.aktion === "beleg") {
-          const b = alsBlob(await belegAblage("readonly", (s) => s.get(op.id)));
-          if (b) await ruf({ aktion: "beleg_speichern", name: "Beleg " + op.id + ".jpg", mime: b.type || "image/jpeg", base64: await blobZuBase64(b) });
-        }
-        schlangeSchreiben(schlange().filter((x) => x.n !== op.n));
+  function merke(op) {
+    einreihen(op);
+    if (laeuft) nochmal = true;
+    setTimeout(() => abgleich(), 800);
+    zustandNeu();
+  }
+
+  async function sendeTag(id) {
+    const g = await ruf({ aktion: "get", sammlung: "tage", id });
+    const dort = g.exists && g.daten ? g.daten : null;
+    let basis = basisLesen(id), woanders = null;
+    if (dort && !basis && Mischen.nurIn(lese("tage", id), dort).length) {
+      // Gerät neu verbunden: steht ein Eintrag, den nur dieses Gerät hier hat, bei Google schon unter einem anderen Tag?
+      const alleTage = (await ruf({ aktion: "query", sammlung: "tage", where: [["datum", ">=", isoTag(-400)]] })).docs || [];
+      const wo = new Set();
+      for (const x of alleTage) if (x.daten && String(x.daten.datum) !== id) for (const e of x.daten.eintraege || []) if (e.id) wo.add(String(e.id));
+      woanders = (i) => wo.has(i);
+    }
+    const hier = lese("tage", id); // erst jetzt lesen: während der Anfrage kann etwas dazugekommen sein
+    if (!hier) return;
+    let senden = hier;
+    if (dort) {
+      const m = Mischen.zusammen(hier, dort, basis, woanders);
+      if (m.wieDort) { // nichts Neues für Google
+        if (JSON.stringify(hier) !== JSON.stringify(dort)) { legeAb("tage", id, dort); anstossen(); }
+        basisMerken(id, dort); return;
       }
-    } catch (e) { /* Google nicht erreichbar oder noch nicht freigegeben: bleibt in der Warteschlange */ }
-    finally { inArbeit = null; laeuft = false; }
-  };
-  // ---------- Abgleich zurück: was ein anderes Gerät (iPhone ↔ Mac) eingetragen hat ----------
+      if (!m.wieHier) {
+        m.tag.geaendert = new Date().toISOString(); m.tag.geraet = GERAET;
+        legeAb("tage", id, m.tag); anstossen();
+      }
+      senden = m.wieHier ? hier : m.tag;
+    }
+    await ruf({ aktion: "set", sammlung: "tage", id, daten: senden });
+    basisMerken(id, senden);
+  }
+  async function sendeSonst(op) {
+    const x = lese(op.sammlung, op.id);
+    if (!x) return;
+    if (op.sammlung === "termine") { // ein Termin, der dort neuer (oder schon im Kalender) ist, bleibt
+      const g = await ruf({ aktion: "get", sammlung: "termine", id: op.id }), d = g.exists ? g.daten : null;
+      const a = String((d && d.geaendert) || ""), b = String(x.geaendert || "");
+      if (d && (a > b || (a === b && d.sync === "ok"))) { legeAb("termine", op.id, d); anstossen(); return; }
+    }
+    const j = await ruf({ aktion: "set", sammlung: op.sammlung, id: op.id, daten: x });
+    if (op.sammlung === "termine" && j.daten) {
+      const l = lese("termine", op.id);
+      if (l) { for (const k of ["kalender_uid", "sync", "kalender_fehler"]) if (k in j.daten) l[k] = j.daten[k]; legeAb("termine", op.id, l); anstossen(); }
+    }
+  }
+  async function senden() {
+    for (let runde = 0; runde < 600; runde++) {
+      const op = schlange()[0];
+      if (!op) return;
+      inArbeit = op.n;
+      if (op.aktion === "set") { if (op.sammlung === "tage") await sendeTag(op.id); else await sendeSonst(op); }
+      else if (op.aktion === "delete") { await ruf({ aktion: "delete", sammlung: op.sammlung, id: op.id }); if (op.sammlung === "tage") basisMerken(op.id, null); }
+      else if (op.aktion === "beleg") {
+        const b = alsBlob(await belegAblage("readonly", (s) => s.get(op.id)));
+        if (b) await ruf({ aktion: "beleg_speichern", name: "Beleg " + op.id + ".jpg", mime: b.type || "image/jpeg", base64: await blobZuBase64(b) });
+      }
+      schlangeSchreiben(schlange().filter((x) => x.n !== op.n));
+      inArbeit = null;
+    }
+  }
+
+  // ---------- Holen: was ein anderes Gerät eingetragen hat, und dabei vergleichen ----------
   const isoTag = (d) => { const t = new Date(Date.now() + d * 864e5); return t.getFullYear() + "-" + String(t.getMonth() + 1).padStart(2, "0") + "-" + String(t.getDate()).padStart(2, "0"); };
-  let zuletzt = null, abgleichFehler = null;
+  let zuletzt = null, abgleichFehler = null, vergleich = [];
   async function holen() {
-    const offen = new Set(schlange().map((x) => x.sammlung + "/" + x.id)); // eigene, noch nicht gesendete Änderung gewinnt
     let neu = false;
     // Aufräumen: Google lieferte bis 30.11. Tage unter einer Datums-Kennung wie „Mon Nov 30 2026 …“
-    for (const [i] of alle("tage")) if (!/^\d{4}-\d{2}-\d{2}$/.test(i)) { localStorage.removeItem(schluessel("tage", i)); neu = true; }
+    for (const [i] of alle("tage")) if (!DATUM.test(i)) { localStorage.removeItem(schluessel("tage", i)); neu = true; }
     if (tageZurueckruecken()) neu = true;
-    for (const [coll, where] of [["tage", [["datum", ">=", isoTag(-400)]]], ["termine", [["datum", ">=", isoTag(-60)]]], ["monate", []]]) {
+
+    const fernTage = new Map();
+    for (const x of (await ruf({ aktion: "query", sammlung: "tage", where: [["datum", ">=", isoTag(-400)]] })).docs || []) {
+      // Ein Tag gehört immer unter sein eigenes Datum (Google lieferte bis 18.12. neue Tage unter dem Vortag)
+      const id = x.daten && DATUM.test(String(x.daten.datum)) ? String(x.daten.datum) : String(x.id);
+      if (x.daten && DATUM.test(id)) fernTage.set(id, x.daten);
+    }
+    const wartet = () => new Set(schlange().map((x) => x.sammlung + "/" + x.id)); // eigene, noch nicht gesendete Änderung bleibt
+    let offen = wartet();
+    for (const [id, fern] of fernTage) {
+      if (offen.has("tage/" + id)) continue;
+      const lokal = lese("tage", id), basis = basisLesen(id);
+      if (lokal && Mischen.gleich(lokal, fern)) {
+        if (!basis || Mischen.kurz(basis) !== Mischen.stand(fern)) basisMerken(id, fern);
+        if (JSON.stringify(lokal) !== JSON.stringify(fern)) { legeAb("tage", id, fern); neu = true; }
+        continue;
+      }
+      const unberuehrt = !lokal || (basis ? Mischen.kurz(basis) === Mischen.stand(lokal) : String(lokal.geaendert || "") <= String(fern.geaendert || ""));
+      if (unberuehrt) { legeAb("tage", id, fern); basisMerken(id, fern); neu = true; }
+      else einreihen({ aktion: "set", sammlung: "tage", id }); // hier liegt etwas, das nie hinausging
+    }
+    // Tage, die es bei Google nicht (mehr) gibt. Eine ganz leere Antwort heißt nicht „alles gelöscht“.
+    if (fernTage.size) for (const [id, t] of alle("tage")) {
+      if (id < isoTag(-400) || fernTage.has(id) || offen.has("tage/" + id)) continue;
+      const basis = basisLesen(id);
+      if (basis && Mischen.kurz(basis) === Mischen.stand(t)) { localStorage.removeItem(schluessel("tage", id)); basisMerken(id, null); neu = true; }
+      else if ((t.eintraege || []).length || t.beginn || t.ende) einreihen({ aktion: "set", sammlung: "tage", id });
+    }
+
+    for (const [coll, where] of [["termine", [["datum", ">=", isoTag(-60)]]], ["monate", []]]) {
       const j = await ruf({ aktion: "query", sammlung: coll, where });
+      offen = wartet();
       for (const x of j.docs || []) {
-        const fern = x.daten;
-        // Ein Tag gehört immer unter sein eigenes Datum (Google lieferte bis 18.12. neue Tage unter dem Vortag)
-        const id = coll === "tage" && fern && /^\d{4}-\d{2}-\d{2}$/.test(String(fern.datum)) ? String(fern.datum) : String(x.id);
+        const fern = x.daten, id = String(x.id), lokal = lese(coll, id);
         if (!fern || offen.has(coll + "/" + id)) continue;
-        if (coll === "tage" && !/^\d{4}-\d{2}-\d{2}$/.test(id)) continue;
-        const lokal = lese(coll, id);
-        if (lokal && JSON.stringify(lokal) === JSON.stringify(fern)) continue;
-        if (lokal && String(lokal.geaendert || "") > String(fern.geaendert || "")) continue; // hier neuer: geht mit dem nächsten Senden hinaus
+        if (lokal && (JSON.stringify(lokal) === JSON.stringify(fern) || String(lokal.geaendert || "") > String(fern.geaendert || ""))) continue;
         legeAb(coll, id, fern); neu = true;
       }
     }
+
+    // Vergleich: was steht wirklich auf diesem Gerät, was im gemeinsamen Speicher?
+    const hierTage = new Map(alle("tage"));
+    vergleich = [...new Set([...fernTage.keys(), ...hierTage.keys()])].sort().reverse().map((id) => {
+      const h = hierTage.get(id), d = fernTage.get(id);
+      return { id, hier: h ? Mischen.zahlen(h) : null, dort: d ? Mischen.zahlen(d) : null, gleich: !!(h && d && Mischen.gleich(h, d)), geaendert: (d && d.geaendert) || null, geraet: (d && d.geraet) || null };
+    });
     if (neu) anstossen();
   }
   // Bis 18.12. legte Google neu angelegte Tage unter dem VORTAG ab, und der Abgleich übernahm das: im Gerät lag dann z. B.
   // der 17.12. unter „16.12.“ und überdeckte den echten 16.12. Solche Tage wandern zurück unter ihr eigenes Datum (neuerer Stand gewinnt).
   function tageZurueckruecken() {
-    const falsch = alle("tage").filter(([i, x]) => x && /^\d{4}-\d{2}-\d{2}$/.test(String(x.datum)) && x.datum !== i);
+    const falsch = alle("tage").filter(([i, x]) => x && DATUM.test(String(x.datum)) && x.datum !== i);
     if (!falsch.length) return false;
     for (const [i] of falsch) localStorage.removeItem(schluessel("tage", i));
     for (const [, x] of falsch) {
@@ -226,55 +371,125 @@
     return true;
   }
   tageZurueckruecken();
-  const abgleichVorher = abgleich;
-  abgleich = async function () {
-    if (!pin || laeuft || navigator.onLine === false) return;
-    await abgleichVorher();
-    if (schlange().length) { abgleichFehler = "wartet"; zustandNeu(); return; } // Senden ging nicht durch
-    laeuft = true;
-    try { await holen(); zuletzt = new Date(); abgleichFehler = null; }
-    catch (e) { abgleichFehler = e && e.code === "pin" ? "PIN falsch" : "wartet"; }
-    finally { laeuft = false; zustandNeu(); }
-  };
-  const zustandNeu = () => { try { window.__zeigeZustand && window.__zeigeZustand(); } catch {} };
+
+  async function abgleich() {
+    if (!pin || laeuft || navigator.onLine === false) { if (pin && navigator.onLine === false) { abgleichFehler = "wartet"; zustandNeu(); } return; }
+    laeuft = true; nochmal = false; zustandNeu();
+    try { await senden(); await holen(); zuletzt = new Date(); abgleichFehler = null; }
+    catch (e) { abgleichFehler = e && e.code === "pin" ? "PIN falsch" : "wartet"; } // bleibt in der Warteschlange
+    finally { inArbeit = null; laeuft = false; zustandNeu(); }
+    if (abgleichFehler) return;
+    if (nochmal) { folge = 0; setTimeout(() => abgleich(), 300); }                                  // während des Abgleichs eingetragen
+    else if (schlange().length && folge < 2) { folge++; setTimeout(() => abgleich(), 300); }        // beim Holen gefunden: gleich hinaus, aber nie im Kreis
+    else folge = 0;
+  }
   window.__abgleichAn = () => !!pin;
-  window.__abgleichText = () => !pin ? "Abgleich aus (⚙ oben rechts)" : abgleichFehler ? "Abgleich " + abgleichFehler :
-    zuletzt ? "Abgleich " + String(zuletzt.getHours()).padStart(2, "0") + ":" + String(zuletzt.getMinutes()).padStart(2, "0") : "Abgleich an";
+  window.__abgleichJetzt = () => abgleich();
+  window.__abgleichText = () => !pin ? "Abgleich aus" : abgleichFehler ? "Abgleich " + abgleichFehler : zuletzt ? "Abgleich " + uhr(zuletzt) : "Abgleich an";
   setInterval(() => { if (document.visibilityState === "visible") abgleich(); }, 60000);
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { anstossen(); abgleich(); } });
   window.addEventListener("online", () => abgleich());
-  setTimeout(() => abgleich(), 2500);
+  window.addEventListener("offline", () => zustandNeu());
+  setTimeout(() => abgleich(), 1200);
 
-  // ---------- ⚙ oben rechts: Abgleich mit Google einrichten (PIN einmal je Gerät) ----------
-  async function abgleichEinrichten() {
-    const p = prompt("PIN für den Abgleich (einmal je Gerät).\nDanach zeigen iPhone und Mac dieselben Einträge.", pin || "");
-    if (p === null) return;
-    const vorher = pin;
-    pin = p.trim() || null;
-    if (!pin) { try { localStorage.removeItem("tb-pin"); } catch {} zustandNeu(); alert("Abgleich ausgeschaltet. Die Einträge bleiben auf diesem Gerät."); return; }
-    let antwort = null;
-    try { await ruf({ aktion: "pruefen" }); antwort = "ok"; } catch (e) { antwort = e && e.code === "pin" ? "pin" : "netz"; }
-    if (antwort === "pin") { pin = vorher; alert("Diese PIN stimmt nicht."); return; }
+  // ---------- Zeile unter dem Kopf: verbunden oder nicht, und der Vergleich zum Aufklappen ----------
+  const uhr = (d) => String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
+  const wann = (iso) => { const d = new Date(iso); if (isNaN(d)) return ""; return d.toDateString() === new Date().toDateString() ? uhr(d) : d.getDate() + "." + (d.getMonth() + 1) + ". " + uhr(d); };
+  const el = (id) => document.getElementById(id);
+  const sicher = (s) => String(s == null ? "" : s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  const ANDERES = GERAET === "Mac" ? "am Handy" : "am Mac";
+  const geld = (x) => "€ " + x.toLocaleString("de-AT", { minimumFractionDigits: x % 1 ? 2 : 0, maximumFractionDigits: 2 });
+  function zustandNeu() {
+    try { window.__zeigeZustand && window.__zeigeZustand(); } catch {}
+    const zeile = el("ab-zeile");
+    if (!zeile) return;
+    const getrennt = !pin || abgleichFehler === "PIN falsch", n = schlange().length;
+    el("ab-pin").hidden = !getrennt; zeile.hidden = getrennt;
+    if (getrennt) { el("ab-feld").hidden = true; zeile.setAttribute("aria-expanded", "false"); el("ab-kopf").textContent = pin ? "Die PIN stimmt nicht mehr." : "Nicht verbunden."; return; }
+    const ungleich = vergleich.filter((v) => !v.gleich).length;
+    let art = "gut", text;
+    if (abgleichFehler || navigator.onLine === false) { art = "wartet"; text = "Keine Verbindung" + (n ? " – " + (n === 1 ? "1 Änderung wartet" : n + " Änderungen warten") : " – zuletzt " + (zuletzt ? uhr(zuletzt) : "noch nie")); }
+    else if (!zuletzt) { art = "laeuft"; text = "Wird abgeglichen …"; }
+    else if (n || ungleich) { art = "laeuft"; text = "Wird abgeglichen …"; }
+    else text = "Verbunden und gleich · " + uhr(zuletzt);
+    zeile.dataset.art = art; el("ab-text").textContent = text;
+    if (!el("ab-feld").hidden) vergleichZeigen();
+  }
+  function vergleichZeigen() {
+    const zelle = (z) => (z ? (z.fahrten ? z.fahrten + (z.fahrten === 1 ? " Fahrt" : " Fahrten") + "<br>" + geld(z.euro) : z.eintraege + (z.eintraege === 1 ? " Eintrag" : " Einträge")) : "fehlt");
+    const reihen = vergleich.slice(0, 7).map((v) => {
+      const [j, m, t] = v.id.split("-").map(Number), d = new Date(j, m - 1, t);
+      return "<tr><th scope=row>" + d.toLocaleDateString("de-AT", { weekday: "short" }) + " " + t + "." + m + "." + (v.geaendert ? "<small>" + sicher((v.geraet ? v.geraet + " " : "") + wann(v.geaendert)) + "</small>" : "") + "</th><td>" + zelle(v.hier) + "</td><td>" + zelle(v.dort) + '</td><td class="' + (v.gleich ? "ok" : "offen") + '">' + (v.gleich ? "gleich" : "wartet") + "</td></tr>";
+    }).join("");
+    el("ab-tabelle").innerHTML = reihen ? "<thead><tr><th scope=col>Tag</th><th scope=col>" + sicher(GERAET === "anderes Gerät" ? "Hier" : GERAET) + "</th><th scope=col>Google</th><th scope=col aria-label=Vergleich></th></tr></thead><tbody>" + reihen + "</tbody>" : "<tbody><tr><td>Noch kein Abgleich gelaufen.</td></tr></tbody>";
+  }
+  async function verbinden(p) {
+    const vorher = pin, meldung = el("ab-meldung"), knopf = el("ab-verbinden");
+    p = String(p || "").trim();
+    if (!p) { meldung.textContent = "Bitte die PIN eintippen."; return; }
+    pin = p; knopf.disabled = true; meldung.textContent = "Wird geprüft …";
+    let antwort = "ok";
+    try { await ruf({ aktion: "pruefen" }); } catch (e) { antwort = e && e.code === "pin" ? "pin" : "netz"; }
+    knopf.disabled = false;
+    if (antwort === "pin") { pin = vorher; meldung.textContent = "Diese PIN stimmt nicht."; return; }
     try { localStorage.setItem("tb-pin", pin); } catch {}
-    const q = schlange();
-    for (const [i] of alle("tage")) q.push({ aktion: "set", sammlung: "tage", id: i, n: "a" + i });
-    for (const [i] of alle("termine")) q.push({ aktion: "set", sammlung: "termine", id: i, n: "t" + i });
-    schlangeSchreiben(q);
-    alert(antwort === "ok" ? "Abgleich eingerichtet. iPhone und Mac zeigen jetzt dieselben Einträge."
-      : "PIN gespeichert. Google antwortet noch nicht – sobald die Verbindung steht, gleicht das Tagebuch von selbst ab.");
-    abgleich();
+    meldung.textContent = ""; el("ab-eingabe").value = "";
+    abgleichFehler = antwort === "netz" ? "wartet" : null;
+    // Was schon auf diesem Gerät liegt, wird mit Google zusammengeführt, nicht darübergeschrieben
+    for (const [i] of alle("tage")) einreihen({ aktion: "set", sammlung: "tage", id: i });
+    for (const [i] of alle("termine")) einreihen({ aktion: "set", sammlung: "termine", id: i });
+    zustandNeu(); abgleich();
   }
-  function knopfEinbauen() {
+  function feldAuf(auf) {
+    if (!pin) { el("ab-pin").scrollIntoView({ block: "center" }); el("ab-eingabe").focus(); return; }
+    const f = el("ab-feld"); f.hidden = auf === undefined ? !f.hidden : !auf;
+    el("ab-zeile").setAttribute("aria-expanded", String(!f.hidden));
+    el("ab-pinzeigen").textContent = "PIN anzeigen";
+    if (!f.hidden) { vergleichZeigen(); f.scrollIntoView({ block: "nearest" }); abgleich(); }
+  }
+  function leisteEinbauen() {
     const kopf = document.querySelector("header.bar");
-    if (!kopf || document.getElementById("tb-einstellungen")) return;
+    if (!kopf || el("ab-leiste")) return;
     const b = document.createElement("button");
-    b.id = "tb-einstellungen"; b.type = "button"; b.textContent = "⚙"; b.title = "Abgleich einrichten"; b.setAttribute("aria-label", "Abgleich einrichten");
-    b.style.cssText = "margin-left:10px;min-width:40px;min-height:40px;border-radius:999px;border:1px solid var(--line,#3a352c);background:transparent;color:var(--muted,#b8ad98);font:600 20px system-ui;cursor:pointer";
-    b.addEventListener("click", abgleichEinrichten);
+    b.id = "tb-einstellungen"; b.type = "button"; b.textContent = "⚙"; b.title = "Abgleich"; b.setAttribute("aria-label", "Abgleich zwischen Handy und Mac");
+    b.addEventListener("click", () => feldAuf());
     kopf.appendChild(b);
+    const l = document.createElement("div");
+    l.id = "ab-leiste";
+    l.innerHTML = '<button type="button" id="ab-zeile" data-art="laeuft" aria-expanded="false" aria-controls="ab-feld" hidden><i aria-hidden="true"></i><span id="ab-text">Wird abgeglichen …</span><b>Vergleich</b></button>' +
+      '<form id="ab-pin" class="hinweis gelb" hidden><p><strong id="ab-kopf">Nicht verbunden.</strong> Einträge vom anderen Gerät fehlen hier. Einmal die PIN eintippen.</p>' +
+      '<input class="ab-name" type="text" name="username" autocomplete="username" value="Taxi-Tagebuch" tabindex="-1" aria-hidden="true">' +
+      '<div class="ab-reihe"><input id="ab-eingabe" type="password" name="password" autocomplete="current-password" inputmode="numeric" placeholder="PIN" aria-label="PIN"><button type="submit" class="knopf haupt" id="ab-verbinden">Verbinden</button></div>' +
+      '<small>Die PIN steht ' + ANDERES + ': oben rechts ⚙, dann „PIN anzeigen“. Wenn Safari fragt, ob es die PIN sichern soll: ja, dann reicht beim nächsten Mal Touch ID oder Face ID.</small><span id="ab-meldung" role="status"></span></form>' +
+      '<div id="ab-feld" hidden><p>Beide Geräte gleichen sich über Google ab. ' + (GERAET === "Mac" ? "Am Handy" : "Am Mac") + ' müssen hier dieselben Zahlen stehen.</p><table id="ab-tabelle"></table>' +
+      '<div class="knoepfe"><button type="button" class="knopf" id="ab-jetzt">Abgleichen</button><button type="button" class="knopf" id="ab-pinzeigen">PIN anzeigen</button></div><button type="button" id="ab-trennen">Dieses Gerät trennen</button></div>';
+    kopf.after(l);
+    const st = document.createElement("style");
+    st.textContent = "#tb-einstellungen{flex:none;min-width:40px;min-height:40px;border-radius:999px;border:1px solid var(--line);background:transparent;color:var(--muted);font:600 20px system-ui;cursor:pointer}@media (max-width:400px){header.bar{gap:8px}.tabs button{padding-inline:13px}}" +
+      "#ab-leiste{display:flex;flex-direction:column;gap:8px;margin-block:-8px}" +
+      "#ab-zeile{display:flex;align-items:center;gap:9px;width:100%;min-height:40px;padding:4px 2px;border:0;background:transparent;text-align:left;font-size:14px;color:var(--muted)}" +
+      "#ab-zeile i{width:9px;height:9px;border-radius:50%;flex:none;background:var(--good)}#ab-zeile[data-art=wartet] i{background:var(--warn)}#ab-zeile[data-art=laeuft] i{background:transparent;border:2px solid var(--muted)}" +
+      "#ab-zeile span{flex:1;min-width:0}#ab-zeile b{font-weight:600;color:var(--amber-text);flex:none}" +
+      "#ab-pin{align-items:stretch;flex-direction:column;gap:10px;position:relative}#ab-pin p{flex:none}#ab-pin small{font-size:14px;color:var(--ink);opacity:.85}#ab-meldung:empty{display:none}#ab-meldung{font-weight:600}" +
+      ".ab-name{position:absolute;width:1px;height:1px;opacity:0;padding:0;border:0;pointer-events:none}" +
+      ".ab-reihe{display:flex;gap:10px;flex-wrap:wrap}#ab-eingabe{flex:1 1 140px;min-width:0;min-height:52px;border-radius:14px;border:1px solid var(--line);background:var(--surface);color:var(--ink);padding:0 14px;font-size:20px;letter-spacing:.12em}" +
+      "#ab-feld{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:14px}#ab-feld p{margin:0 0 10px;font-size:15px;color:var(--muted)}" +
+      "#ab-tabelle{width:100%;border-collapse:collapse;font-size:15px;font-variant-numeric:tabular-nums}#ab-tabelle th,#ab-tabelle td{text-align:left;vertical-align:top;padding:8px 8px 8px 0;border-top:1px solid var(--line);font-weight:500;white-space:normal;text-transform:none;letter-spacing:0}#ab-tabelle td:last-child,#ab-tabelle th:last-child{padding-right:0;text-align:right}#ab-tabelle thead th{border-top:0;color:var(--muted);font-size:13px;padding-top:0}#ab-tabelle tbody th{font-weight:600}#ab-tabelle small{display:block;font-weight:500;font-size:12px;color:var(--muted)}#ab-tabelle .ok{color:var(--good);font-weight:600}#ab-tabelle .offen{color:var(--warn);font-weight:600}" +
+      "#ab-feld .knoepfe{display:flex;gap:10px;margin-top:12px}#ab-feld .knopf{flex:1;min-height:46px;padding:0 10px}#ab-trennen{display:block;margin:10px auto 0;border:0;background:transparent;color:var(--muted);font-size:14px;text-decoration:underline;min-height:40px}";
+    document.head.appendChild(st);
+    el("ab-zeile").addEventListener("click", () => feldAuf());
+    el("ab-pin").addEventListener("submit", (ev) => { ev.preventDefault(); verbinden(el("ab-eingabe").value); });
+    el("ab-jetzt").addEventListener("click", () => { zuletzt = null; zustandNeu(); abgleich(); });
+    el("ab-pinzeigen").addEventListener("click", (ev) => { const k = ev.currentTarget, zu = k.textContent === "PIN anzeigen"; k.textContent = zu ? "PIN: " + pin : "PIN anzeigen"; });
+    el("ab-trennen").addEventListener("click", () => {
+      if (!confirm("Dieses Gerät trennen? Die Einträge bleiben hier, neue vom anderen Gerät kommen nicht mehr an.")) return;
+      pin = null; try { localStorage.removeItem("tb-pin"); } catch {} zustandNeu();
+    });
+    zustandNeu();
   }
-  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", knopfEinbauen); else knopfEinbauen();
-  document.addEventListener("click", (ev) => { if (ev.target.closest && ev.target.closest("#zustand")) abgleichEinrichten(); });
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", leisteEinbauen); else leisteEinbauen();
+  document.addEventListener("click", (ev) => { if (ev.target.closest && ev.target.closest("#zustand")) feldAuf(true); });
+
 
   // ---------- Dateien speichern: normaler Download ----------
   const downloads = {
@@ -902,7 +1117,7 @@ td small.unter { display: block; font-size: 13px; color: var(--muted); font-weig
   const ZAHLART_NAME = { bar: "bar", karte: "Karte", rechnung: "Rechnung", "überweisung": "Überweisung" };
 
   /* ---------- Ablaufprotokoll (nur Abläufe, keine gesprochenen Inhalte) ---------- */
-  const FASSUNG = "App 19.12. 14:58";
+  const FASSUNG = "App 20.12. 12:43";
   const D = {
     id: "d-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), fassung: FASSUNG, start: new Date().toISOString(),
     ua: navigator.userAgent, vollbild: !!navigator.standalone || (window.matchMedia && matchMedia("(display-mode: standalone)").matches),
