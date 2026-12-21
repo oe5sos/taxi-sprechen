@@ -13,7 +13,7 @@
 (() => {
   "use strict";
   // Immer die neueste Fassung: GitHub Pages lässt die Seite bis zu 10 min im Zwischenspeicher (25.11.).
-  const BAU = "f028b2945a";
+  const BAU = "26bc32391f";
   function neuesteFassung() {
     try {
       fetch("version.json?t=" + Date.now(), { cache: "no-store" }).then((r) => r.json()).then((j) => {
@@ -1117,7 +1117,7 @@ td small.unter { display: block; font-size: 13px; color: var(--muted); font-weig
   const ZAHLART_NAME = { bar: "bar", karte: "Karte", rechnung: "Rechnung", "überweisung": "Überweisung" };
 
   /* ---------- Ablaufprotokoll (nur Abläufe, keine gesprochenen Inhalte) ---------- */
-  const FASSUNG = "App 20.12. 13:24";
+  const FASSUNG = "App 21.12. 08:22";
   const D = {
     id: "d-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), fassung: FASSUNG, start: new Date().toISOString(),
     ua: navigator.userAgent, vollbild: !!navigator.standalone || (window.matchMedia && matchMedia("(display-mode: standalone)").matches),
@@ -2176,20 +2176,20 @@ Regeln:
   }
 
   /* ---------- Richtpreis, wenn kein Preis gesagt wurde (07.12.) ----------
-     Quelle: taxi-gmunden.at/preise (Stand 16.12.2026): einfache Fahrt ab Gmunden, inkl. MwSt., auf ganze Euro gerundet;
-     sonst 2,50 € je km der einfachen Strecke bis 100 km, mindestens 9 €; über 100 km auf Anfrage;
+     Quelle: taxi-gmunden.at/preise (Stand 21.12.2026): einfache Fahrt ab Gmunden, inkl. MwSt.;
+     sonst 2,50 € je km der einfachen Strecke bis 100 km, mindestens 9 €, ab 20 € auf volle 5 € abgerundet (21.12.); über 100 km auf Anfrage;
      die km im Tagebuch sind hin und zurück (19.12.), für den Preis zählt die Hälfte; selbst berechnete km machen keinen Preis;
      22–06 Uhr sowie Sonn- und Feiertage +20 %. Anfahrt ist nicht dabei. Ein gesagter Preis gilt immer.
      Ändern sich die Preise auf der Website: hier nachziehen, prüfen mit node werkzeug/preise_abgleich.mjs. */
   const RICHTPREISE = [
-    [/flughafen\s+linz|linz\s+flughafen|airport\s+linz|hörsching|hoersching/i, "Flughafen Linz", 171],
-    [/attnang/i, "Attnang-Puchheim", 41],
-    [/vöcklabruck|voecklabruck/i, "Vöcklabruck", 46],
-    [/bad\s+ischl|\bischl\b/i, "Bad Ischl", 83],
-    [/\bwels\b/i, "Wels", 122],
-    [/hallstatt/i, "Hallstatt", 134],
+    [/flughafen\s+linz|linz\s+flughafen|airport\s+linz|hörsching|hoersching/i, "Flughafen Linz", 170],
+    [/attnang/i, "Attnang-Puchheim", 40],
+    [/vöcklabruck|voecklabruck/i, "Vöcklabruck", 45],
+    [/bad\s+ischl|\bischl\b/i, "Bad Ischl", 80],
+    [/\bwels\b/i, "Wels", 120],
+    [/hallstatt/i, "Hallstatt", 130],
     [/\blinz\b/i, "Linz", 185],
-    [/salzburg/i, "Salzburg", 199],
+    [/salzburg/i, "Salzburg", 200],
   ];
   function ostersonntag(y) {
     const a = y % 19, b = Math.floor(y / 100), c = y % 100, d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3);
@@ -2201,6 +2201,8 @@ Regeln:
     const o = ostersonntag(Number(iso.slice(0, 4)));
     return [1, 39, 50, 60].some((tage) => plusTage(o, tage) === iso); // Ostermontag, Christi Himmelfahrt, Pfingstmontag, Fronleichnam
   }
+  // wie auf der Website: ab 20 € auf volle 5 € abwärts, darunter kaufmännisch
+  const abrunden = (x) => (x >= 20 ? Math.floor((x + 1e-9) / 5) * 5 : Math.round(x));
   function richtpreis(e, datum) {
     const ziel = (x) => RICHTPREISE.find(([re]) => re.test(String(x || "")));
     let preis = null, info = "";
@@ -2208,7 +2210,7 @@ Regeln:
     if (kmZahl != null && kmZahl > 0) {
       const einfach = kmZahl / 2;
       if (einfach > 100) return null;
-      preis = Math.round(Math.max(9, einfach * 2.5)); info = einfach * 2.5 < 9 ? "Mindestpreis" : km(einfach) + " km einfach × " + zahl2.format(2.5) + " €";
+      preis = Math.max(9, abrunden(einfach * 2.5)); info = einfach * 2.5 < 9 ? "Mindestpreis" : km(einfach) + " km einfach × " + zahl2.format(2.5) + " €" + (preis < einfach * 2.5 ? ", abgerundet" : "");
     } else {
       const a = ziel(e.nach), b = ziel(e.von);
       const treffer = a && !b ? a : b && !a ? b : null;
@@ -2218,7 +2220,7 @@ Regeln:
     const std = minuten(e.zeit) == null ? null : Math.floor(minuten(e.zeit) / 60);
     const nacht = std != null && (std >= 22 || std < 6);
     const sonntag = ausIso(datum).getDay() === 0, feiertag = istFeiertag(datum);
-    if (nacht || sonntag || feiertag) { preis += Math.round(preis * 0.2); info += ", +20 % " + (nacht ? "Nacht" : feiertag ? "Feiertag" : "Sonntag"); }
+    if (nacht || sonntag || feiertag) { preis += Math.floor(preis * 0.2 + 1e-9); info += ", +20 % " + (nacht ? "Nacht" : feiertag ? "Feiertag" : "Sonntag"); }
     return { preis: Math.round(preis * 100) / 100, info };
   }
   function richtpreiseSetzen(aktionen) {
