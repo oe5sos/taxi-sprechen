@@ -13,7 +13,7 @@
 (() => {
   "use strict";
   // Immer die neueste Fassung: GitHub Pages lässt die Seite bis zu 10 min im Zwischenspeicher (25.11.).
-  const BAU = "dbcf959c73";
+  const BAU = "a93ab0642a";
   function neuesteFassung() {
     try {
       fetch("version.json?t=" + Date.now(), { cache: "no-store" }).then((r) => r.json()).then((j) => {
@@ -1117,7 +1117,7 @@ td small.unter { display: block; font-size: 13px; color: var(--muted); font-weig
   const ZAHLART_NAME = { bar: "bar", karte: "Karte", rechnung: "Rechnung", "überweisung": "Überweisung" };
 
   /* ---------- Ablaufprotokoll (nur Abläufe, keine gesprochenen Inhalte) ---------- */
-  const FASSUNG = "App 21.12. 08:48";
+  const FASSUNG = "App 22.12. 19:40";
   const D = {
     id: "d-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), fassung: FASSUNG, start: new Date().toISOString(),
     ua: navigator.userAgent, vollbild: !!navigator.standalone || (window.matchMedia && matchMedia("(display-mode: standalone)").matches),
@@ -2179,7 +2179,7 @@ Regeln:
      Quelle: taxi-gmunden.at/preise (Stand 21.12.2026): einfache Fahrt ab Gmunden, inkl. MwSt.;
      sonst nach km wie die Preisliste im Auto (21.12.): 2,50 € je km der einfachen Strecke, ganze Euro, bis 3 km 9 €; über 100 km auf Anfrage;
      die km im Tagebuch sind hin und zurück (19.12.), für den Preis zählt die Hälfte; selbst berechnete km machen keinen Preis;
-     22–06 Uhr sowie Sonn- und Feiertage: Listenziele +20 % (abgerundet), nach km 3,00 € je km. Anfahrt ist nicht dabei. Ein gesagter Preis gilt immer.
+     19–06 Uhr (seit 22.12.2026, vorher 22–06) sowie Sonn- und Feiertage: Listenziele +20 % (abgerundet), nach km 3,00 € je km. Anfahrt ist nicht dabei. Ein gesagter Preis gilt immer.
      Ändern sich die Preise auf der Website: hier nachziehen, prüfen mit node werkzeug/preise_abgleich.mjs. */
   const RICHTPREISE = [
     [/flughafen\s+linz|linz\s+flughafen|airport\s+linz|hörsching|hoersching/i, "Flughafen Linz", 170],
@@ -2204,7 +2204,7 @@ Regeln:
   function richtpreis(e, datum) {
     const ziel = (x) => RICHTPREISE.find(([re]) => re.test(String(x || "")));
     const std = minuten(e.zeit) == null ? null : Math.floor(minuten(e.zeit) / 60);
-    const nacht = std != null && (std >= 22 || std < 6);
+    const nacht = std != null && (std >= 19 || std < 6); // Nachtpreis ab 19 Uhr, wie taxi-gmunden.at und die Preisliste im Auto (22.12.2026)
     const sonntag = ausIso(datum).getDay() === 0, feiertag = istFeiertag(datum);
     const anlass = nacht ? "Nacht" : feiertag ? "Feiertag" : sonntag ? "Sonntag" : "";
     const kmZahl = e.km_info === "berechnet" ? null : n(e.km);
