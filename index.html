@@ -13,7 +13,7 @@
 (() => {
   "use strict";
   // Immer die neueste Fassung: GitHub Pages lässt die Seite bis zu 10 min im Zwischenspeicher (25.11.).
-  const BAU = "a721af115b";
+  const BAU = "43e2049495";
   function neuesteFassung() {
     try {
       fetch("version.json?t=" + Date.now(), { cache: "no-store" }).then((r) => r.json()).then((j) => {
@@ -660,7 +660,11 @@ textarea#eingabe::placeholder { color: var(--muted); opacity: .85; }
 .knopf.beleg[aria-expanded="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
 .fahrt-form { border-radius: 14px; padding: 14px; border: 1px solid var(--line); }
 .ff-kopf { margin: 0; font-weight: 700; font-size: 16px; }
+.knoepfe.schnell { flex-wrap: wrap; }
 .knoepfe.schnell .knopf { flex: 1; }
+/* Privatfahrt: dasselbe Formular ohne Umsatz und Zahlart, km und Uhrzeit nebeneinander */
+.fahrt-form.privat .nur-fahrt { display: none; }
+.fahrt-form.privat .ff-vorn { order: -1; }
 .kmf-hinweis { margin: 0; font-size: 14px; color: var(--muted); }
 .kmf-hinweis:empty { display: none; }
 .kmf-hinweis.warn { color: var(--ink); font-weight: 600; }
@@ -675,6 +679,8 @@ textarea#eingabe::placeholder { color: var(--muted); opacity: .85; }
 @media (max-width: 460px) {
   #eingabe-form > .knoepfe { flex-wrap: wrap; }
   #eingabe-form > .knoepfe > .knopf.beleg { flex: 1; }
+  #eingabe-form > .knoepfe.schnell { gap: 8px; }
+  #eingabe-form > .knoepfe.schnell > .knopf.beleg { padding: 0 8px; gap: 6px; font-size: 16px; }
   #eingabe-form > .knoepfe > .knopf.haupt { flex: 1 1 100%; }
 }
 .pille-mic {
@@ -913,19 +919,23 @@ td small.unter { display: block; font-size: 13px; color: var(--muted); font-weig
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M4 16.5V12l2.2-5.2A1.5 1.5 0 0 1 7.6 6h8.8a1.5 1.5 0 0 1 1.4.8L20 12v4.5z"/><path d="M4 12h16M6 16.5V19M18 16.5V19"/><circle cx="7.6" cy="14.2" r=".6"/><circle cx="16.4" cy="14.2" r=".6"/></svg>
           <span>Fahrt</span>
         </button>
+        <button type="button" class="knopf beleg" id="privat-knopf" aria-expanded="false" aria-controls="fahrt-form">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M3.5 11.5 12 4.5l8.5 7"/><path d="M6 10v9.5h12V10"/><path d="M10 19.5V14h4v5.5"/></svg>
+          <span>Privatfahrt</span>
+        </button>
       </div>
       <div class="bearbeiten fahrt-form" id="fahrt-form" hidden>
         <p class="ff-kopf" id="ff-kopf">Neue Fahrt</p>
         <div class="felder">
-          <label class="feld"><span>Umsatz €</span><input id="ff-preis" inputmode="decimal" placeholder="z. B. 20"></label>
-          <label class="feld"><span>km hin und zurück</span><input id="ff-km" inputmode="decimal" placeholder="z. B. 18"></label>
+          <label class="feld nur-fahrt"><span>Umsatz €</span><input id="ff-preis" inputmode="decimal" placeholder="z. B. 20"></label>
+          <label class="feld ff-vorn"><span>km hin und zurück</span><input id="ff-km" inputmode="decimal" placeholder="z. B. 18"></label>
           <label class="feld breit"><span>Strecke</span><input id="ff-strecke" type="text" placeholder="z. B. Gmunden – Laakirchen" autocapitalize="words"></label>
           <div class="chips" data-chips="strecke" data-ziel="ff-strecke" role="group" aria-label="Vorschläge für die Strecke"></div>
           <p class="km-hinweis" id="ff-kmhinweis" aria-live="polite" hidden><span></span> <button type="button" class="chip" id="ff-kmknopf" hidden></button></p>
-          <label class="feld"><span>Zahlart</span><select id="ff-zahlart"><option value="bar">bar</option><option value="karte">Karte</option><option value="rechnung">Rechnung</option><option value="überweisung">Überweisung</option></select></label>
-          <label class="feld"><span>Uhrzeit</span><input id="ff-zeit" type="time"></label>
-          <label class="feld breit"><span>Notiz</span><input id="ff-notiz" type="text" placeholder="z. B. Stammgast, Gepäck"></label>
-          <div class="chips" data-chips="notiz" data-ziel="ff-notiz" role="group" aria-label="Vorschläge für die Notiz"></div>
+          <label class="feld nur-fahrt"><span>Zahlart</span><select id="ff-zahlart"><option value="bar">bar</option><option value="karte">Karte</option><option value="rechnung">Rechnung</option><option value="überweisung">Überweisung</option></select></label>
+          <label class="feld ff-vorn"><span>Uhrzeit</span><input id="ff-zeit" type="time"></label>
+          <label class="feld breit"><span>Notiz</span><input id="ff-notiz" type="text" placeholder="nur wenn nötig"></label>
+          <div class="chips" id="ff-notizchips" data-chips="notiz" data-ziel="ff-notiz" role="group" aria-label="Vorschläge für die Notiz"></div>
         </div>
         <div class="knoepfe"><button type="button" class="knopf" id="ff-abbrechen">Abbrechen</button><button type="button" class="knopf haupt" id="ff-eintragen">Speichern</button></div>
       </div>
@@ -959,6 +969,7 @@ td small.unter { display: block; font-size: 13px; color: var(--muted); font-weig
           <li>„Termin morgen 5 Uhr Flughafen Salzburg abholen, Erinnerung am Vorabend und eine Stunde vorher“</li>
           <li>„Die letzte Fahrt war 22 Euro“ · „Letzten Eintrag löschen“ · „Termin morgen auf 6 Uhr verschieben“</li>
           <li>„Gestern noch eine Fahrt ins Spital Vöcklabruck, 45 Euro auf Rechnung“</li>
+          <li>„Privatfahrt nach Wels, 94 Kilometer“ zählt nicht zu Umsatz und Kilometersatz</li>
           <li>„Pause 30 Minuten“ · „Tagesende, km-Stand 84.512“</li>
         </ul>
       </details>
@@ -984,6 +995,7 @@ td small.unter { display: block; font-size: 13px; color: var(--muted); font-weig
         <div class="wert"><b id="m-trinkgeld">–</b><span>Trinkgeld</span></div>
         <div class="wert"><b id="m-ausgaben">–</b><span>Ausgaben</span></div>
         <div class="wert"><b id="m-pausen">–</b><span>Pausen</span></div>
+        <div class="wert"><b id="m-privat">–</b><span>Privat-km</span></div>
       </div>
     </div>
 
@@ -1036,6 +1048,7 @@ td small.unter { display: block; font-size: 13px; color: var(--muted); font-weig
         <div class="wert"><b id="mm-eurkm">–</b><span>€ je km</span></div>
         <div class="wert"><b id="mm-eurstd">–</b><span>€ je Stunde</span></div>
         <div class="wert"><b id="mm-vorfaelle">–</b><span>Vorkommnisse</span></div>
+        <div class="wert"><b id="mm-privat">–</b><span>Privat-km</span></div>
       </div>
     </div>
 
@@ -1109,7 +1122,7 @@ td small.unter { display: block; font-size: 13px; color: var(--muted); font-weig
     subOffen: null, subTag: null, subMonat: null, subMonatAusw: null, subTermine: null,
     beschaeftigt: false, rueck: null,
   };
-  const TYPEN = ["beginn", "ende", "fahrt", "ausgabe", "pause", "kmstand", "vorkommnis", "notiz", "termin", "kassa"];
+  const TYPEN = ["beginn", "ende", "fahrt", "privat", "ausgabe", "pause", "kmstand", "vorkommnis", "notiz", "termin", "kassa"];
   const KAT_AUSGABE = ["Tanken", "Service/Werkstatt", "Reifen", "Pflege/Waschen", "Zubehör", "Parken", "Maut/Vignette", "Versicherung", "Telefon", "Büro", "Sonstiges"];
   const KAT_VORFALL = ["Unfall/Schaden", "Polizei/Kontrolle", "Fahrgast", "Fundsache", "Panne", "Beschwerde", "Sonstiges"];
   const ARTEN_FAHRT = ["Flughafen", "Krankenfahrt", "Botenfahrt", "Stadtfahrt", "Überland", "Ausflug"];
@@ -1117,7 +1130,7 @@ td small.unter { display: block; font-size: 13px; color: var(--muted); font-weig
   const ZAHLART_NAME = { bar: "bar", karte: "Karte", rechnung: "Rechnung", "überweisung": "Überweisung" };
 
   /* ---------- Ablaufprotokoll (nur Abläufe, keine gesprochenen Inhalte) ---------- */
-  const FASSUNG = "App 22.12. 19:54";
+  const FASSUNG = "App 23.12. 09:14";
   const D = {
     id: "d-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), fassung: FASSUNG, start: new Date().toISOString(),
     ua: navigator.userAgent, vollbild: !!navigator.standalone || (window.matchMedia && matchMedia("(display-mode: standalone)").matches),
@@ -1209,6 +1222,19 @@ td small.unter { display: block; font-size: 13px; color: var(--muted); font-weig
   }
 
   /* ---------- Kennzahlen ---------- */
+  // Privatfahrten (Martin 23.12.: „button Privatfahrt“): kein Umsatz, keine Dienst-km. Wo liegt eine? „vor“ dem Start, „im“ Tag,
+  // in der „pause“ zwischen zwei Schichten (deren km stehen schon in der Pause), „nach“ dem Ende, „ohne“ = Tag ohne Start.
+  // Eingetragen wird nach dem Fahren: gleiche Minute wie der Start heißt davor, gleiche Minute wie das Ende noch im Tag.
+  function inPause(x, t, p) { const b = t.beginn?.zeit, k = sortSchluessel(x.zeit, b, x.vor), v = sortSchluessel(p.zeit, b, p.vor); return p.typ === "pause" && n(p.km) != null && k > v && k <= v + (n(p.dauer_min) || 0); }
+  function lage(x, t) {
+    const b = minuten(t?.beginn?.zeit), e = minuten(t?.ende?.zeit);
+    if (b == null) return "ohne";
+    const k = sortSchluessel(x.zeit, t.beginn.zeit, x.vor), schluss = e == null ? null : e < b ? e + 1440 : e;
+    if (k <= b) return "vor";
+    // Weit nach dem Ende und früher als der Start: am Morgen desselben Kalendertags gefahren, nicht in der Nacht danach
+    if (schluss != null && k > schluss) return k >= 1440 && (minuten(x.zeit) ?? 0) < b && k - schluss > NACHSCHAU ? "vor" : "nach";
+    return (t.eintraege || []).some((p) => inPause(x, t, p)) ? "pause" : "im";
+  }
   function kennzahlen(t, live) {
     const e = t?.eintraege || [];
     const f = e.filter((x) => x.typ === "fahrt");
@@ -1226,8 +1252,15 @@ td small.unter { display: block; font-size: 13px; color: var(--muted); font-weig
       const staende = e.map((x) => standVon(x)).filter((v) => v != null && v >= bKm);
       if (staende.length) { tageskm = Math.max(...staende) - bKm; tageskmBisher = true; }
     }
-    // Zwischen zwei Schichten am selben Tag gefahrene km sind keine Dienst-km (19.12.)
-    if (tageskm != null) tageskm = Math.max(0, tageskm - e.filter((x) => x.typ === "pause" && n(x.km) > 0).reduce((a, x) => a + n(x.km), 0));
+    // Zwischen zwei Schichten am selben Tag gefahrene km sind keine Dienst-km (19.12.), Privatfahrten während des Tags auch nicht (23.12.)
+    const pf = e.filter((x) => x.typ === "privat");
+    let privatDienst = 0;
+    if (tageskm != null) {
+      const platz = (x) => sortSchluessel(x.zeit, t.beginn.zeit, x.vor);
+      const bis = tageskmBisher ? Math.max(...e.filter((x) => standVon(x) === Math.max(...e.map((y) => standVon(y) ?? -1))).map(platz)) : Infinity; // läuft noch: nur was der letzte km-Stand schon enthält
+      privatDienst = summe(pf.filter((x) => lage(x, t) === "im" && platz(x) <= bis), "km");
+      tageskm = Math.max(0, tageskm - privatDienst - e.filter((x) => x.typ === "pause" && n(x.km) > 0).reduce((a, x) => a + n(x.km), 0));
+    }
     let arbeit = null;
     if (t?.beginn?.zeit) {
       if (t.ende?.zeit) arbeit = dauer(t.beginn.zeit, t.ende.zeit);
@@ -1240,6 +1273,7 @@ td small.unter { display: block; font-size: 13px; color: var(--muted); font-weig
     return {
       fahrten: f.length, umsatz, umsatzDienst, umsatzMitKm: summe(f.filter((x) => n(x.km) > 0), "preis"), bar, unbar, trinkgeld, besetzt, ausgaben, pausen, tageskm, tageskmBisher, arbeit, leer,
       vorfaelle: e.filter((x) => x.typ === "vorkommnis").length,
+      privat: summe(pf, "km"), privatZahl: pf.length, privatDienst,
       eurKm: tageskm > 0 ? umsatzDienst / tageskm : null,
       eurStd: arbeit > 0 ? umsatzDienst / (arbeit / 60) : null,
     };
@@ -1268,17 +1302,20 @@ td small.unter { display: block; font-size: 13px; color: var(--muted); font-weig
   function kmLuecken(tage, vorher) {
     const alle = [...(vorher || []), ...tage].filter(istArbeitstag).sort((a, b) => a.datum.localeCompare(b.datum));
     const liste = [];
+    // Eingetragene Privatfahrten dazwischen: nach dem Ende, an freien Tagen, vor dem nächsten Start (23.12.)
+    const privat = [...(vorher || []), ...tage].flatMap((t) => (t.eintraege || []).filter((e) => e.typ === "privat").map((e) => ({ datum: t.datum, lage: lage(e, t), km: e.km })));
+    const mitPrivat = (s, l) => { const p = summe(l, "km"); if (p) s.privat = p; return s; };
     alle.forEach((b, i) => {
       const bb = n(b.beginn?.km), be = n(b.ende?.km), monat = b.datum.slice(0, 7);
       if (i) {
         const a = alle[i - 1], ende = n(a.ende?.km);
         const s = { von: a.datum, bis: b.datum, monat, ende, beginn: bb, km: null, art: "fehlt" };
         if (ende != null && bb != null) { s.km = bb - ende; s.art = s.km < 0 ? "widerspruch" : s.km === 0 ? "gleich" : s.km > KM_GROSS ? "gross" : "luecke"; }
-        liste.push(s);
+        liste.push(mitPrivat(s, privat.filter((x) => (x.datum > a.datum || (x.datum === a.datum && x.lage === "nach")) && (x.datum < b.datum || (x.datum === b.datum && x.lage === "vor")))));
       }
       for (const p of b.eintraege || []) if (p.typ === "pause" && n(p.km) != null && n(p.km_stand) != null) {
         const s = { von: b.datum, bis: b.datum, monat, ende: n(p.km_stand), beginn: n(p.km_stand) + n(p.km), km: n(p.km) };
-        liste.push({ ...s, art: s.km < 0 ? "widerspruch" : s.km === 0 ? "gleich" : s.km > KM_GROSS ? "gross" : "luecke" });
+        liste.push(mitPrivat({ ...s, art: s.km < 0 ? "widerspruch" : s.km === 0 ? "gleich" : s.km > KM_GROSS ? "gross" : "luecke" }, b.eintraege.filter((x) => x.typ === "privat" && inPause(x, b, p))));
       }
       if (bb != null && be != null && be < bb) liste.push({ von: b.datum, bis: b.datum, monat, ende: be, beginn: bb, km: null, art: "tag" });
     });
@@ -1289,13 +1326,14 @@ td small.unter { display: block; font-size: 13px; color: var(--muted); font-weig
     const z = monatsZahlen(tage, vorher);
     const l = kmLuecken(tage, vorher).filter((s) => s.monat === monat);
     const zwischen = l.filter((s) => s.art === "luecke").reduce((a, s) => a + s.km, 0);
+    const ungeklaert = l.filter((s) => s.art === "luecke").reduce((a, s) => a + Math.max(0, s.km - (s.privat || 0)), 0);
     const offen = l.filter((s) => s.art === "fehlt").length, falsch = l.filter((s) => ["widerspruch", "gross", "tag"].includes(s.art)).length;
     const tank = tankbuch(tage, vorher).filter((s) => s.monat === monat);
     const paar = tank.filter((s) => s.seit && s.betrag != null);
     const kmP = paar.reduce((a, s) => a + s.seit, 0);
     return {
-      luecken: l, zwischen, offen, falsch,
-      anteil: z.km > 0 ? z.km / (z.km + zwischen) : null,
+      luecken: l, zwischen, ungeklaert, privat: z.privat, privatZahl: z.privatZahl, offen, falsch,
+      anteil: z.km > 0 ? z.km / (z.km + z.privat + ungeklaert) : null,
       tank, liter: tank.reduce((a, s) => a + (s.liter || 0), 0), tankEuro: tank.reduce((a, s) => a + (s.betrag || 0), 0),
       literpreis: (() => { const m = tank.filter((s) => s.liter && s.betrag); const lt = m.reduce((a, s) => a + s.liter, 0); return lt ? m.reduce((a, s) => a + s.betrag, 0) / lt : null; })(),
       treibstoff100: kmP > 0 ? (paar.reduce((a, s) => a + s.betrag, 0) / kmP) * 100 : null,
@@ -1344,6 +1382,7 @@ td small.unter { display: block; font-size: 13px; color: var(--muted); font-weig
   }
   function kurzText(e) {
     if (e.typ === "fahrt") return (e.art === "Stadtfahrt" ? e.art : "Fahrt") + ([e.von, e.nach].some(Boolean) ? " " + [e.von, e.nach].filter(Boolean).join(" → ") : "") + (e.km != null ? ", " + km(e.km) + " km" + (e.km_info ? " (" + (e.km_info === "berechnet" ? "hin und zurück" : e.km_info) + ")" : "") : "") + (e.preis != null ? ", " + euro(e.preis) + (e.preis_info ? " (" + e.preis_info + ")" : "") : "") + (e.zahlart ? " " + (ZAHLART_NAME[e.zahlart] || e.zahlart) : "") + (e.trinkgeld ? ", +" + euro(e.trinkgeld) + " Trinkgeld" : "") + (e.text ? " – " + e.text : "");
+    if (e.typ === "privat") return "Privatfahrt" + ([e.von, e.nach].some(Boolean) ? " " + [e.von, e.nach].filter(Boolean).join(" → ") : "") + (e.km != null ? ", " + km(e.km) + " km" + (e.km_info ? " (" + (e.km_info === "berechnet" ? "hin und zurück" : e.km_info) + ")" : "") : "") + (e.text ? " – " + e.text : "");
     if (e.typ === "ausgabe") return (e.kategorie || "Ausgabe") + (e.was ? " (" + e.was + ")" : "") + (e.betrag != null ? " " + euro(e.betrag) : "") + (e.liter != null ? ", " + zahlF.format(e.liter) + " l" : "") + (e.km_stand != null ? ", km-Stand " + km(e.km_stand) : "") + (e.beleg ? ", mit Beleg" : "");
     if (e.typ === "pause") return "Pause" + (e.dauer_min != null ? " " + e.dauer_min + " min" : "");
     if (e.typ === "kassa") return (e.was === "Wechselgeld" ? "Wechselgeld " : "Kassa gezählt ") + euro(e.betrag);
@@ -1468,6 +1507,13 @@ td small.unter { display: block; font-size: 13px; color: var(--muted); font-weig
     const strich = vn ? null : streckeAusText(text);
     const fahrt = () => ({ typ: "fahrt", zeit: z, von: vn && vn[1] ? vn[1].trim() : strich?.von || null, nach: vn ? vn[2].trim() : strich?.nach || null, km: kmM ? zahlAus(kmM[1]) : null, preis: betrag, zahlart, trinkgeld: tgWert,
       art: /flughafen|airport/.test(t) ? "Flughafen" : /kranken|arzt|spital|klinikum|dialyse|bestrahlung/.test(t) ? "Krankenfahrt" : /bote|paket|dokument|lieferung/.test(t) ? "Botenfahrt" : /stadtfahrt/.test(t) ? "Stadtfahrt" : null });
+    // „Privatfahrt nach Wels 94 km“, „30 km privat gefahren“ (23.12.); „Fahrt zur Privatklinik“ bleibt eine Fahrt
+    const PRIVAT_WORT = /(?<!\p{L})privat(?:fahrt|e\s+fahrt|\s+gefahren)(?!\p{L})|^\s*privat(?!\p{L})/iu;
+    const privat = () => {
+      const rest = text.replace(PRIVAT_WORT, " ").trim(), s = vn ? { von: vn[1]?.trim() || null, nach: vn[2].trim() } : streckeAusText(rest) || {};
+      const wozu = s.von || s.nach ? null : rest.replace(/\d+(?:[.,]\d+)?\s*(?:km|kilometer)(?!\p{L})/giu, " ").replace(/(?:um\s+)?\d{1,2}(?:[:.]\d{2})?\s*uhr(?!\p{L})|(?:um\s+)?\d{1,2}:\d{2}/giu, " ").replace(/\s{2,}/g, " ").replace(/^[\s,.:;–-]+|[\s,.:;–-]+$/g, "");
+      return { typ: "privat", zeit: z, von: s.von || null, nach: s.nach || null, km: kmM ? zahlAus(kmM[1]) : null, text: wozu || null };
+    };
     const AUSGABE_WORT = /tank|diesel|benzin|service|werkstatt|ölwechsel|pickerl|inspektion|reparatur|reifen|wasch|staubsaug|zubehör|gekauft|einkauf|bestellt|park|maut|vignette|versicherung|telefon|handyrechnung|büro|ausgabe|kosten/;
     // Das erste Wort entscheidet zuerst: „Fahrt vom Parkhotel …“ ist eine Fahrt, keine Parkgebühr (30.11.)
     const fahrtVorn = /^\s*(?:\w*fahrt|transfer|tour)\b/.test(t);
@@ -1497,6 +1543,7 @@ td small.unter { display: block; font-size: 13px; color: var(--muted); font-weig
         .replace(/\s{2,}/g, " ").replace(/^[\s,.-]+|[\s,.-]+$/g, "").trim();
       e = { typ: "termin", datum, zeit, titel: (titel || text).slice(0, 120) };
     }
+    else if (PRIVAT_WORT.test(text)) e = privat();
     else if (fahrtVorn) e = fahrt();
     else if (/^\s*pause\b/.test(t)) e = null;
     else if (/tagesende|feierabend|schichtende|dienstende|schluss|tag beenden|\bende\b/.test(t)) e = { typ: "ende", zeit: z, km_stand: stand };
@@ -1562,6 +1609,7 @@ Antworte NUR mit JSON in dieser Form:
 Typen und ihre Felder (nur nennen, was gesagt wurde):
 - beginn / ende: Tages- oder Schichtbeginn/-ende. km_stand = Tachostand (Gesamtkilometer).
 - fahrt: von, nach (kurze Ortsangaben ohne Hausnummer), km (Länge dieser Fahrt), preis (Fahrpreis in € ohne Trinkgeld), zahlart ("bar", "karte", "rechnung"), trinkgeld, art (${ARTEN_FAHRT.map((x) => '"' + x + '"').join(", ")}).
+- privat: eine Privatfahrt mit dem Taxi (kein Fahrgast, kein Preis): von, nach, km, text (wozu, nur wenn gesagt).
 - ausgabe: kategorie (${KAT_AUSGABE.map((x) => '"' + x + '"').join(", ")}), betrag (€), was (kurz, was gekauft oder gemacht wurde), liter (beim Tanken), km_stand (wenn genannt), zahlart ("bar", "karte", "überweisung").
 - pause: dauer_min.
 - kmstand: nur ein Kilometerstand zwischendurch: km_stand.
@@ -1802,8 +1850,9 @@ Regeln:
   /* ---------- Vorschläge zum Antippen (Martin 19.12.: „bei Text sollte immer ein paar Auswahlmöglichkeiten stehen, die ich anklicken kann“) ----------
      Antippen hängt den Vorschlag ans Feld an; noch einmal antippen nimmt ihn wieder weg. Eigene häufige Orte und Notizen rücken von selbst vor. */
   const CHIP_TEXTE = {
-    notiz: ["Stammgast", "Vorbestellt", "Wartezeit", "Gepäck", "Rollator"],
-    merkzettel: ["Privatfahrt", "Leerfahrt", "Stammgast", "Vorbestellung", "Auto gewaschen"],
+    notiz: [], // seit 23.12. nur noch, was er selbst öfter schreibt
+    privat: [],
+    merkzettel: ["Leerfahrt", "Auto gewaschen"],
     ausgabe: ["Vignette", "Autowäsche", "Parkgebühr", "Scheibenreiniger", "Autozubehör"],
     vorfall: ["Schirm liegen gelassen", "Handy liegen gelassen", "Fahrgast nicht erschienen", "Kratzer am Auto", "Polizeikontrolle"],
     termin: ["Abholung", "Bahnhof Gmunden", "Gmundnerberg", "Flughafen Linz", "Flughafen Salzburg"],
@@ -1811,18 +1860,20 @@ Regeln:
   const CHIP_TRENNER = { strecke: " – ", ziel: " – ", ort: null, frei: " " }; // null: ersetzt den Inhalt; alles andere: Komma
   const trenner = (art) => (art in CHIP_TRENNER ? CHIP_TRENNER[art] : ", ");
   const gleich = (a, b) => String(a).trim().toLowerCase() === String(b).trim().toLowerCase();
-  const eigene = { orte: [], notiz: [], merkzettel: [], ausgabe: [], vorfall: [], termin: [] };
+  const CHIP_WEG = ["Stammgast", "Vorbestellt", "Vorbestellung", "Wartezeit", "Gepäck", "Rollator"]; // Martin 23.12.: entfernt, auch wenn sie in alten Fahrten stehen
+  const eigene = { orte: [], notiz: [], privat: [], merkzettel: [], ausgabe: [], vorfall: [], termin: [] };
   // Was Martin selbst oft einträgt: Orte ab dem ersten Mal, wenn bekannt, sonst ab zweimal; andere Texte ab zweimal
   function eigeneZaehlen(tage) {
-    const z = { orte: new Map(), notiz: new Map(), merkzettel: new Map(), ausgabe: new Map(), vorfall: new Map() };
+    const z = { orte: new Map(), notiz: new Map(), privat: new Map(), merkzettel: new Map(), ausgabe: new Map(), vorfall: new Map() };
     const plus = (m, x) => { const w = String(x || "").trim(); if (!w || w.length > 40 || !/\p{L}/u.test(w)) return; const k = w.toLowerCase(), a = m.get(k) || { w, n: 0 }; a.n++; m.set(k, a); };
     for (const t of tage) for (const e of t?.eintraege || []) {
       if (e.typ === "fahrt") { [...streckeStuecke(e.von), ...streckeStuecke(e.nach)].forEach((x) => plus(z.orte, x)); String(e.text || "").split(",").forEach((x) => plus(z.notiz, x)); }
+      else if (e.typ === "privat") String(e.text || "").split(",").forEach((x) => plus(z.privat, x));
       else if (e.typ === "notiz") plus(z.merkzettel, e.text);
       else if (e.typ === "ausgabe") plus(z.ausgabe, e.was);
       else if (e.typ === "vorkommnis") plus(z.vorfall, e.text);
     }
-    for (const [k, m] of Object.entries(z)) eigene[k] = [...m.values()].filter((a) => a.n >= 2 || (k === "orte" && istOrt(a.w))).sort((a, b) => b.n - a.n).map((a) => ORTE.find((o) => gleich(o, a.w)) || a.w);
+    for (const [k, m] of Object.entries(z)) eigene[k] = [...m.values()].filter((a) => (a.n >= 2 || (k === "orte" && istOrt(a.w))) && !CHIP_WEG.some((x) => gleich(x, a.w))).sort((a, b) => b.n - a.n).map((a) => ORTE.find((o) => gleich(o, a.w)) || a.w);
   }
   async function eigeneLaden() {
     try { S.letzte = (await S.db.collection("tage").where("datum", ">=", plusTage(S.heute, -120)).get()).docs.map((d) => d.data()); eigeneZaehlen(S.letzte); chipsAuffrischen(); } catch {}
@@ -1906,16 +1957,24 @@ Regeln:
   }
 
   /* ---------- Fahrt über das Formular (Martin 18.12.: „button fahrt … mit umsatz, kilometer, strecke, notiz“) ---------- */
-  function fahrtFormAuf(auf) {
+  // art = "privat": dasselbe Formular für eine Privatfahrt, ohne Umsatz und Zahlart (Martin 23.12.)
+  function fahrtFormAuf(auf, art) {
+    const war = S.ffArt;
+    S.ffArt = auf ? art || "fahrt" : null;
     $("#fahrt-form").hidden = !auf;
-    $("#fahrt-knopf").setAttribute("aria-expanded", String(auf));
+    $("#fahrt-knopf").setAttribute("aria-expanded", String(S.ffArt === "fahrt"));
+    $("#privat-knopf").setAttribute("aria-expanded", String(S.ffArt === "privat"));
     if (!auf) return;
+    const privat = S.ffArt === "privat";
     if (!$("#km-form").hidden) kmFormAuf(null);
-    $("#ff-kopf").textContent = "Neue Fahrt · " + tagName(S.tagId);
-    $("#ff-zeit").value = jetztHM();
+    $("#fahrt-form").classList.toggle("privat", privat);
+    $("#ff-notizchips").dataset.chips = privat ? "privat" : "notiz";
+    ffKopf();
+    if (!war) $("#ff-zeit").value = jetztHM(); // beim Wechsel Fahrt/Privatfahrt bleibt alles stehen
     chipsAuffrischen();
-    $("#ff-preis").focus();
+    $(privat ? "#ff-km" : "#ff-preis").focus();
   }
+  function ffKopf() { $("#ff-kopf").textContent = (S.ffArt === "privat" ? "Privatfahrt" : "Neue Fahrt") + " · " + tagName(S.tagId); }
   window.__streckeTeilen = streckeTeilen;
   // km-Feld im Formular: kennt die App das Ziel, steht die Zahl für hin und zurück gleich drin; eine getippte Zahl bleibt stehen
   const ffKm = { auto: null, lassen: false, doppelt: false };
@@ -1943,23 +2002,25 @@ Regeln:
   async function fahrtEintragen() {
     if (S.beschaeftigt) return;
     if (!S.db) { melde("Speichern geht hier gerade nicht."); return; }
-    const preis = n($("#ff-preis").value.trim()), kmWert = n($("#ff-km").value.trim());
+    const privat = S.ffArt === "privat", preis = privat ? null : n($("#ff-preis").value.trim()), kmWert = n($("#ff-km").value.trim());
     const strecke = $("#ff-strecke").value.trim(), notiz = $("#ff-notiz").value.trim(), zeit = $("#ff-zeit").value;
+    const teile = streckeTeilen(strecke);
+    if (privat && kmWert == null && !rundfahrt(teile.von, teile.nach)) { melde("Bitte die Kilometer angeben."); $("#ff-km").focus(); return; }
     if (preis == null && kmWert == null && !strecke) { melde("Bitte Umsatz, Kilometer oder Strecke angeben."); $("#ff-preis").focus(); return; }
-    const e = { typ: "fahrt", ...streckeTeilen(strecke), zahlart: $("#ff-zahlart").value || "bar" };
+    const e = privat ? { typ: "privat", ...teile } : { typ: "fahrt", ...teile, zahlart: $("#ff-zahlart").value || "bar" };
     if (preis != null) e.preis = preis;
     const kmSelbst = kmWert != null && $("#ff-km").value !== ffKm.auto;
     if (kmSelbst) e.km = kmWert;
     if (notiz) e.text = notiz;
     if (zeit) e.zeit = zeit;
-    const gesagt = "Formular: " + [strecke, kmSelbst ? km(kmWert) + " km" : "", preis != null ? euro(preis) : "", ZAHLART_NAME[e.zahlart], notiz].filter(Boolean).join(", ");
+    const gesagt = "Formular: " + [privat ? "Privatfahrt" : "", strecke, kmSelbst ? km(kmWert) + " km" : "", preis != null ? euro(preis) : "", ZAHLART_NAME[e.zahlart] || "", notiz].filter(Boolean).join(", ");
     S.beschaeftigt = true;
     const knopf = $("#ff-eintragen");
     knopf.disabled = true;
     try {
       const aktionen = richtpreiseSetzen(hinUndZurueckSetzen([{ aktion: "neu", eintrag: e, kmLassen: ffKm.lassen }]));
       const { texte, undo } = await anwenden(aktionen, gesagt);
-      protokoll("fahrt-formular", { ergebnisse: texte.length });
+      protokoll("fahrt-formular", { art: e.typ, ergebnisse: texte.length });
       for (const id of ["#ff-preis", "#ff-km", "#ff-strecke", "#ff-notiz"]) $(id).value = "";
       $("#ff-zahlart").value = "bar";
       ffKm.auto = null; ffKm.lassen = ffKm.doppelt = false; ffKmZeigen(false);
@@ -2005,6 +2066,7 @@ Regeln:
       const tank = tankbuch(fruehere || []).filter((x) => x.seit && x.betrag != null), gefahren = tank.reduce((a, x) => a + x.seit, 0);
       if (gefahren > 0) { const sprit = (tank.reduce((a, x) => a + x.betrag, 0) / gefahren) * k.tageskm; z.push("Treibstoff etwa " + euro(sprit, true) + ", bleiben " + euro(k.umsatzDienst - sprit, true) + "."); }
     }
+    if (k.privatDienst) z.push(km(k.privatDienst) + " km privat sind schon abgezogen.");
     if (k.umsatz !== k.umsatzDienst) z.push("Dazu " + euro(k.umsatz - k.umsatzDienst) + " vor dem Start.");
     return z.join(" ");
   }
@@ -2319,7 +2381,7 @@ Regeln:
     return e;
   }
   function hinUndZurueckSetzen(aktionen) {
-    for (const a of aktionen || []) if (a.aktion === "neu" && a.eintrag?.typ === "fahrt") hinUndZurueck(a.eintrag, a.kmLassen);
+    for (const a of aktionen || []) if (a.aktion === "neu" && ["fahrt", "privat"].includes(a.eintrag?.typ)) hinUndZurueck(a.eintrag, a.kmLassen);
     return aktionen;
   }
 
@@ -2401,7 +2463,7 @@ Regeln:
     const pille = $("#tag-pille");
     if (t?.beginn && !t?.ende) { pille.textContent = (aktiv ? "läuft seit " : "offen seit ") + t.beginn.zeit; pille.className = "pille" + (aktiv ? " laeuft" : ""); }
     else if (t?.ende) { pille.textContent = "beendet " + t.ende.zeit; pille.className = "pille"; }
-    else { pille.textContent = t?.eintraege?.length ? "ohne Start" : "nicht gestartet"; pille.className = "pille"; }
+    else { pille.textContent = t?.eintraege?.some((x) => x.typ !== "privat") ? "ohne Start" : "nicht gestartet"; pille.className = "pille"; }
     $("#tag-vor").disabled = id >= S.heute;
 
     const k = kennzahlen(t, aktiv), einnahmen = t?.beginn ? k.umsatzDienst : k.umsatz;
@@ -2420,6 +2482,7 @@ Regeln:
     setze("m-leer", k.leer != null ? km(k.leer) : "–");
     setze("m-eurkm", k.eurKm != null ? euro(k.eurKm) : "–");
     setze("m-eurstd", k.eurStd != null ? euro(k.eurStd, true) : "–");
+    setze("m-privat", k.privat ? km(k.privat) : "–");
     setze("m-pausen", k.pausen ? k.pausen + " min" : "–");
     document.querySelectorAll("#ansicht-heute .meter .wert").forEach((w) => w.classList.toggle("leer", w.querySelector("b").textContent === "–"));
 
@@ -2433,11 +2496,12 @@ Regeln:
 
   function zeilen(t) {
     const z = [];
-    const alle = t?.eintraege || [];
-    for (const e of alle) if (!imDienst(e, t)) z.push(e); // vor dem Tagesbeginn
+    const alle = t?.eintraege || [], davor = (e) => (e.typ === "privat" ? lage(e, t) === "vor" : !imDienst(e, t)), danach = (e) => e.typ === "privat" && lage(e, t) === "nach";
+    for (const e of alle) if (davor(e)) z.push(e); // vor dem Tagesbeginn
     if (t?.beginn) z.push({ id: "beginn", typ: "beginn", zeit: t.beginn.zeit, km_stand: t.beginn.km });
-    for (const e of alle) if (imDienst(e, t)) z.push(e);
+    for (const e of alle) if (!davor(e) && !danach(e)) z.push(e);
     if (t?.ende) z.push({ id: "ende", typ: "ende", zeit: t.ende.zeit, km_stand: t.ende.km });
+    for (const e of alle) if (danach(e)) z.push(e);
     return z;
   }
 
@@ -2461,6 +2525,11 @@ Regeln:
         if (e.text) info.push(esc(e.text));
         if (e.art && (e.von || e.nach)) marker = e.art;
         betrag = e.preis != null ? euro(e.preis) : "";
+      } else if (e.typ === "privat") {
+        titel = [e.von, e.nach].filter(Boolean).map(esc).join(" → ") || esc(e.art || "");
+        if (titel) marker = "Privat"; else titel = "Privatfahrt";
+        info.push(e.km != null ? km(e.km) + " km" + (e.km_info ? " (" + esc(e.km_info) + ")" : "") : "km fehlen");
+        if (e.text) info.push(esc(e.text));
       } else if (e.typ === "ausgabe") {
         titel = esc(e.kategorie || "Ausgabe"); minus = true;
         if (e.beleg) marker = "Beleg";
@@ -2524,6 +2593,7 @@ Regeln:
     beginn: [["zeit", "Uhrzeit", "time"], ["km_stand", "km-Stand", "zahl"]],
     ende: [["zeit", "Uhrzeit", "time"], ["km_stand", "km-Stand", "zahl"]],
     fahrt: [["zeit", "Uhrzeit", "time"], ["preis", "Fahrpreis €", "zahl"], ["von", "Von", "breit"], ["nach", "Nach", "breit"], ["km", "km hin und zurück", "zahl"], ["zahlart", "Zahlart", "zahlart"], ["trinkgeld", "Trinkgeld €", "zahl"], ["art", "Art", "art"], ["text", "Notiz", "breit"]],
+    privat: [["zeit", "Uhrzeit", "time"], ["km", "km hin und zurück", "zahl"], ["von", "Von", "breit"], ["nach", "Nach", "breit"], ["text", "Notiz", "breit"]],
     ausgabe: [["zeit", "Uhrzeit", "time"], ["betrag", "Betrag €", "zahl"], ["kategorie", "Wofür", "katAusgabe"], ["was", "Was genau", "breit"], ["liter", "Liter", "zahl"], ["km_stand", "km-Stand", "zahl"], ["zahlart", "Zahlart", "zahlart"]],
     pause: [["zeit", "Uhrzeit", "time"], ["dauer_min", "Dauer min", "zahl"]],
     kmstand: [["zeit", "Uhrzeit", "time"], ["km_stand", "km-Stand", "zahl"]],
@@ -2537,7 +2607,7 @@ Regeln:
     katAusgabe: KAT_AUSGABE.map((x) => [x, x]),
     katVorfall: KAT_VORFALL.map((x) => [x, x]),
   };
-  const CHIP_FELDER = { "fahrt.von": "ort", "fahrt.nach": "ziel", "fahrt.text": "notiz", "ausgabe.was": "ausgabe", "vorkommnis.text": "vorfall", "notiz.text": "merkzettel", "termin.titel": "termin", "termin.ort": "ort", "termin.notiz": "notiz" };
+  const CHIP_FELDER = { "fahrt.von": "ort", "fahrt.nach": "ziel", "fahrt.text": "notiz", "privat.von": "ort", "privat.nach": "ziel", "privat.text": "privat", "ausgabe.was": "ausgabe", "vorkommnis.text": "vorfall", "notiz.text": "merkzettel", "termin.titel": "termin", "termin.ort": "ort", "termin.notiz": "notiz" };
   function bearbeitenHtml(e, typ) {
     const felder = FELDER[typ] || FELDER.notiz;
     const html = felder.map(([f, name, art]) => {
@@ -2588,7 +2658,7 @@ Regeln:
           if (!e) return;
           if ("preis" in f && n(f.preis) !== n(e.preis)) delete e.preis_info;
           // Neue Strecke: km gleich hin und zurück; nur die km geändert: die Zahl gilt, wie sie ist
-          const andereStrecke = e.typ === "fahrt" && ["von", "nach"].some((k) => k in f && (f[k] || "") !== (e[k] || "")), andereKm = "km" in f && n(f.km) !== n(e.km);
+          const andereStrecke = ["fahrt", "privat"].includes(e.typ) && ["von", "nach"].some((k) => k in f && (f[k] || "") !== (e[k] || "")), andereKm = "km" in f && n(f.km) !== n(e.km);
           if (andereKm || (andereStrecke && e.km_info === "berechnet")) { if (!andereKm) f.km = null; delete e.km_info; }
           for (const [k, v] of Object.entries(f)) { if (v == null) delete e[k]; else e[k] = v; }
           if (andereStrecke) { hinUndZurueck(e, !!e.km_info); if (e.km_info) meldung = kurzText(e); }
@@ -2621,12 +2691,12 @@ Regeln:
 
   /* ---------- Darstellung: Monat ---------- */
   function monatsZahlen(tage, vorher) {
-    const z = { umsatz: 0, tage: 0, km: 0, arbeit: 0, fahrten: 0, ausgaben: 0, trinkgeld: 0, leer: 0, kmUmsatz: 0, zeitUmsatz: 0, vorfaelle: 0, bar: 0, unbar: 0, besetzt: 0 };
+    const z = { umsatz: 0, tage: 0, km: 0, arbeit: 0, fahrten: 0, ausgaben: 0, trinkgeld: 0, leer: 0, kmUmsatz: 0, zeitUmsatz: 0, vorfaelle: 0, bar: 0, unbar: 0, besetzt: 0, privat: 0, privatZahl: 0 };
     for (const t of tage) {
       const k = kennzahlen(t, false);
       if (istArbeitstag(t)) z.tage++;
       z.umsatz += k.umsatz; z.fahrten += k.fahrten; z.ausgaben += k.ausgaben; z.trinkgeld += k.trinkgeld; z.vorfaelle += k.vorfaelle;
-      z.bar += k.bar; z.unbar += k.unbar; z.besetzt += k.besetzt;
+      z.bar += k.bar; z.unbar += k.unbar; z.besetzt += k.besetzt; z.privat += k.privat; z.privatZahl += k.privatZahl;
       if (k.tageskm != null) { z.km += k.tageskm; z.leer += k.leer || 0; z.kmUmsatz += k.umsatzDienst; }
       if (k.arbeit != null) { z.arbeit += k.arbeit; z.zeitUmsatz += k.umsatzDienst; }
     }
@@ -2711,6 +2781,7 @@ Regeln:
     setze("mm-verbrauch", z.verbrauch != null ? zahlF.format(z.verbrauch) : "–");
     setze("mm-eurkm", z.eurKm != null ? zahl2.format(z.eurKm) : "–");
     setze("mm-eurstd", z.eurStd != null ? euro(z.eurStd, true) : "–");
+    setze("mm-privat", z.privat ? km(z.privat) : "–");
     setze("mm-vorfaelle", w(String(z.vorfaelle)));
     document.querySelectorAll("#ansicht-monat .meter .wert").forEach((el) => el.classList.toggle("leer", el.querySelector("b").textContent === "–"));
 
@@ -2727,11 +2798,13 @@ Regeln:
     const mehr = (zahl, eins, viele) => zahl + " " + (zahl === 1 ? eins : viele);
 
     // Kilometer zwischen den Schichten
-    $("#kmluecken-abschnitt").hidden = !kz.luecken.length;
-    if (kz.luecken.length) {
+    $("#kmluecken-abschnitt").hidden = !kz.luecken.length && !kz.privatZahl;
+    if (kz.luecken.length || kz.privatZahl) {
       const satz = [];
-      if (z.km > 0 || kz.zwischen) satz.push("Im Dienst " + km(z.km) + " km, dazwischen " + km(kz.zwischen) + " km (privat oder nicht eingetragen)" + (kz.anteil != null ? " – " + Math.round(kz.anteil * 100) + " % im Dienst" : "") + ".");
-      // 80-%-Grenze für Vorsteuer, NoVA und Versicherungssteuer (Richtwert; Privatfahrten während der Schicht sieht das Tagebuch nicht)
+      if (z.km > 0 || kz.zwischen || kz.privat) satz.push("Im Dienst " + km(z.km) + " km, " + (kz.privatZahl
+        ? "privat " + km(kz.privat) + " km (" + mehr(kz.privatZahl, "Privatfahrt", "Privatfahrten") + ")" + (kz.ungeklaert ? ", nicht eingetragen " + km(kz.ungeklaert) + " km" : "")
+        : "dazwischen " + km(kz.zwischen) + " km (privat oder nicht eingetragen)") + (kz.anteil != null ? " – " + Math.round(kz.anteil * 100) + " % im Dienst" : "") + ".");
+      // 80-%-Grenze für Vorsteuer, NoVA und Versicherungssteuer (Richtwert; Privatfahrten während der Schicht nur, wenn sie eingetragen sind)
       if (kz.anteil != null && kz.anteil < 0.8) satz.push("Unter 80 % im Dienst: Vorsteuer, NoVA- und Versicherungssteuer-Befreiung verlangen mindestens bzw. mehr als 80 % Taxi-Nutzung – mit der Steuerberaterin reden.");
       else if (kz.anteil != null) satz.push("Richtwert für Vorsteuer, NoVA und Versicherungssteuer: mehr als 80 %.");
       if (kz.offen) satz.push(mehr(kz.offen, "Abstand ist", "Abstände sind") + " nicht prüfbar, weil ein km-Stand fehlt.");
@@ -2743,9 +2816,10 @@ Regeln:
         const zeit = tag ? datumKurz(s.von) + ", selber Tag" : s.von === s.bis ? datumKurz(s.von) + ", zwischen den Schichten" : datumKurz(s.von) + " → " + datumKurz(s.bis);
         const stand = tag ? "Beginn " + km(s.beginn) + ", Ende " + km(s.ende) : (s.ende != null ? km(s.ende) : "?") + " → " + (s.beginn != null ? km(s.beginn) : "?");
         const wert = s.art === "luecke" ? km(s.km) + " km" : s.art === "gleich" ? "0 km" : s.art === "fehlt" ? "km fehlt" : tag ? "prüfen" : km(s.km) + " · prüfen";
+        const davon = s.privat ? " · " + (s.art === "luecke" && s.privat < s.km ? "davon " : "") + km(s.privat) + " km privat" : "";
         const warn = s.art !== "luecke" && s.art !== "gleich";
         const ziel = s.art === "fehlt" && s.ende == null ? s.von : s.bis;
-        return '<tr data-tag="' + esc(ziel) + '"' + (warn ? ' class="warn"' : "") + "><td>" + esc(zeit) + '<small class="unter num">' + stand + '</small></td><td class="num">' + wert + "</td></tr>";
+        return '<tr data-tag="' + esc(ziel) + '"' + (warn ? ' class="warn"' : "") + "><td>" + esc(zeit) + '<small class="unter num">' + stand + davon + '</small></td><td class="num">' + wert + "</td></tr>";
       }).join("");
     }
 
@@ -2855,25 +2929,30 @@ Regeln:
       const r2 = (x) => (x == null || !isFinite(x) ? null : Math.round(x * 100) / 100);
 
       // 1. Monat: eine Zeile zum Übernehmen, darunter Ausgaben nach Art und die Zusammenfassung
-      const mKopf = ["Monat", "Arbeitstage", "Stunden", "km gesamt", "Fahrt-km", "km ohne Fahrt", "Fahrten", "Umsatz €", "bar €", "Karte/Rechnung €", "Trinkgeld €", "Ausgaben €", "Einnahmen − Ausgaben €", "€ je km", "€ je Stunde", "Verbrauch l/100 km", "Vorkommnisse", "km zwischen Schichten", "Anteil im Dienst %", "Treibstoff € je 100 km", "Kosten € je km"];
-      const mZeile = [monatName(S.monat), z.tage, r2(z.arbeit / 60), z.km, r2(z.besetzt), r2(z.leer), z.fahrten, r2(z.umsatz), r2(z.bar), r2(z.unbar), r2(z.trinkgeld), r2(z.ausgaben), r2(z.ergebnis), r2(z.eurKm), r2(z.eurStd), z.verbrauch != null ? Math.round(z.verbrauch * 10) / 10 : null, z.vorfaelle, kz.zwischen || (kz.luecken.length ? 0 : null), kz.anteil != null ? Math.round(kz.anteil * 1000) / 10 : null, r2(kz.treibstoff100), r2(kz.kostenKm)];
+      const mKopf = ["Monat", "Arbeitstage", "Stunden", "km gesamt", "Fahrt-km", "km ohne Fahrt", "Fahrten", "Umsatz €", "bar €", "Karte/Rechnung €", "Trinkgeld €", "Ausgaben €", "Einnahmen − Ausgaben €", "€ je km", "€ je Stunde", "Verbrauch l/100 km", "Vorkommnisse", "km zwischen Schichten", "Anteil im Dienst %", "Treibstoff € je 100 km", "Kosten € je km", "Privat-km", "km nicht eingetragen"];
+      const mZeile = [monatName(S.monat), z.tage, r2(z.arbeit / 60), z.km, r2(z.besetzt), r2(z.leer), z.fahrten, r2(z.umsatz), r2(z.bar), r2(z.unbar), r2(z.trinkgeld), r2(z.ausgaben), r2(z.ergebnis), r2(z.eurKm), r2(z.eurStd), z.verbrauch != null ? Math.round(z.verbrauch * 10) / 10 : null, z.vorfaelle, kz.zwischen || (kz.luecken.length ? 0 : null), kz.anteil != null ? Math.round(kz.anteil * 1000) / 10 : null, r2(kz.treibstoff100), r2(kz.kostenKm), r2(kz.privat), kz.luecken.length ? r2(kz.ungeklaert) : null];
       const rest = [["Ausgaben nach Art", "Anzahl", "Betrag €"], ...aus.map(([k, x]) => [k, x.anzahl, r2(x.betrag)])];
       if (S.monatAuswertung?.text) { rest.push([], ["Zusammenfassung von Claude"]); for (const l of S.monatAuswertung.text.split(/\n+/)) rest.push([l]); }
-      const ws1 = blatt(X, mKopf, [mZeile], { 2: "zahl2", 3: "km", 4: "km", 5: "km", 7: "euro", 8: "euro", 9: "euro", 10: "euro", 11: "euro", 12: "euro", 13: "zahl2", 14: "euro", 15: "zahl1", 17: "km", 18: "zahl1", 19: "euro", 20: "zahl2" }, [24, 12, 10, 11, 11, 10, 9, 12, 11, 15, 12, 12, 20, 9, 12, 16, 13, 20, 17, 20, 14]);
+      const ws1 = blatt(X, mKopf, [mZeile], { 2: "zahl2", 3: "km", 4: "km", 5: "km", 7: "euro", 8: "euro", 9: "euro", 10: "euro", 11: "euro", 12: "euro", 13: "zahl2", 14: "euro", 15: "zahl1", 17: "km", 18: "zahl1", 19: "euro", 20: "zahl2", 21: "km", 22: "km" }, [24, 12, 10, 11, 11, 10, 9, 12, 11, 15, 12, 12, 20, 9, 12, 16, 13, 20, 17, 20, 14, 11, 20]);
       delete ws1["!autofilter"];
       X.utils.sheet_add_aoa(ws1, rest, { origin: { r: 3, c: 0 } });
       for (let i = 0; i < aus.length; i++) { const c = ws1[X.utils.encode_cell({ r: 4 + i, c: 2 })]; if (c && c.t === "n") c.z = FMT.euro; }
       X.utils.book_append_sheet(wb, ws1, "Monat");
 
       // 2. Tage
-      const tKopf = ["Datum", "Wochentag", "Beginn", "Ende", "km-Stand Beginn", "km-Stand Ende", "Tages-km", "Fahrt-km", "km ohne Fahrt", "Pausen min", "Arbeitszeit Std.", "Fahrten", "Umsatz €", "bar €", "Karte/Rechnung €", "Trinkgeld €", "Ausgaben €", "€ je km", "€ je Stunde"];
-      const tZeilen = tage.map((t) => { const k = kennzahlen(t, false); return [excelDatum(t.datum), ausIso(t.datum).toLocaleDateString("de-AT", { weekday: "short" }), excelZeit(t.beginn?.zeit), excelZeit(t.ende?.zeit), n(t.beginn?.km), n(t.ende?.km), k.tageskm, r2(k.besetzt), r2(k.leer), k.pausen || null, k.arbeit != null ? r2(k.arbeit / 60) : null, k.fahrten, r2(k.umsatz), r2(k.bar), r2(k.unbar), r2(k.trinkgeld), r2(k.ausgaben), r2(k.eurKm), r2(k.eurStd)]; });
-      X.utils.book_append_sheet(wb, blatt(X, tKopf, tZeilen, { 0: "datum", 2: "zeit", 3: "zeit", 4: "km", 5: "km", 6: "km", 7: "km", 8: "km", 10: "zahl2", 12: "euro", 13: "euro", 14: "euro", 15: "euro", 16: "euro", 17: "zahl2", 18: "euro" }), "Tage");
+      const tKopf = ["Datum", "Wochentag", "Beginn", "Ende", "km-Stand Beginn", "km-Stand Ende", "Tages-km", "Fahrt-km", "km ohne Fahrt", "Pausen min", "Arbeitszeit Std.", "Fahrten", "Umsatz €", "bar €", "Karte/Rechnung €", "Trinkgeld €", "Ausgaben €", "€ je km", "€ je Stunde", "Privat-km"];
+      const tZeilen = tage.map((t) => { const k = kennzahlen(t, false); return [excelDatum(t.datum), ausIso(t.datum).toLocaleDateString("de-AT", { weekday: "short" }), excelZeit(t.beginn?.zeit), excelZeit(t.ende?.zeit), n(t.beginn?.km), n(t.ende?.km), k.tageskm, r2(k.besetzt), r2(k.leer), k.pausen || null, k.arbeit != null ? r2(k.arbeit / 60) : null, k.fahrten, r2(k.umsatz), r2(k.bar), r2(k.unbar), r2(k.trinkgeld), r2(k.ausgaben), r2(k.eurKm), r2(k.eurStd), k.privat ? r2(k.privat) : null]; });
+      X.utils.book_append_sheet(wb, blatt(X, tKopf, tZeilen, { 0: "datum", 2: "zeit", 3: "zeit", 4: "km", 5: "km", 6: "km", 7: "km", 8: "km", 10: "zahl2", 12: "euro", 13: "euro", 14: "euro", 15: "euro", 16: "euro", 17: "zahl2", 18: "euro", 19: "km" }), "Tage");
 
       // 3. Fahrten
       const fZeilen = [];
       for (const t of tage) for (const e of t.eintraege || []) if (e.typ === "fahrt") fZeilen.push([excelDatum(t.datum), excelZeit(e.zeit), e.von || "", e.nach || "", n(e.km), n(e.preis), ZAHLART_NAME[e.zahlart] || "", n(e.trinkgeld), e.art || "", e.text || ""]);
       X.utils.book_append_sheet(wb, blatt(X, ["Datum", "Uhrzeit", "Von", "Nach", "km", "Fahrpreis €", "Zahlart", "Trinkgeld €", "Art", "Notiz"], fZeilen, { 0: "datum", 1: "zeit", 4: "zahl1", 5: "euro", 7: "euro" }, [11, 8, 26, 26, 7, 12, 11, 12, 13, 30]), "Fahrten");
+
+      // 3b. Privatfahrten (23.12.)
+      const pZeilen = [];
+      for (const t of tage) for (const e of t.eintraege || []) if (e.typ === "privat") pZeilen.push([excelDatum(t.datum), excelZeit(e.zeit), e.von || "", e.nach || "", n(e.km), e.text || ""]);
+      if (pZeilen.length) X.utils.book_append_sheet(wb, blatt(X, ["Datum", "Uhrzeit", "Von", "Nach", "km", "Notiz"], pZeilen, { 0: "datum", 1: "zeit", 4: "zahl1" }, [11, 8, 26, 26, 7, 30]), "Privatfahrten");
 
       // 4. Ausgaben
       const aZeilen = [];
@@ -2914,7 +2993,7 @@ Regeln:
   function kurzZahlen(t) {
     const k = kennzahlen(t, false);
     const r = (x) => (x == null ? null : Math.round(x * 100) / 100);
-    return { beginn: t.beginn?.zeit || null, ende: t.ende?.zeit || null, fahrten: k.fahrten, umsatz: r(k.umsatz), bar: r(k.bar), unbar: r(k.unbar), trinkgeld: r(k.trinkgeld), tageskm: r(k.tageskm), besetzt_km: r(k.besetzt), leer_km: r(k.leer), arbeit_min: k.arbeit, ausgaben: r(k.ausgaben), eur_je_km: r(k.eurKm), eur_je_std: r(k.eurStd), vorkommnisse: k.vorfaelle };
+    return { beginn: t.beginn?.zeit || null, ende: t.ende?.zeit || null, fahrten: k.fahrten, umsatz: r(k.umsatz), bar: r(k.bar), unbar: r(k.unbar), trinkgeld: r(k.trinkgeld), tageskm: r(k.tageskm), besetzt_km: r(k.besetzt), leer_km: r(k.leer), privat_km: r(k.privat), arbeit_min: k.arbeit, ausgaben: r(k.ausgaben), eur_je_km: r(k.eurKm), eur_je_std: r(k.eurStd), vorkommnisse: k.vorfaelle };
   }
   function zaehle(liste, typ, feld, wert) { const o = {}; for (const e of liste || []) { if (e.typ !== typ || !e[feld]) continue; o[e[feld]] = Math.round(((o[e[feld]] || 0) + (wert ? n(e[wert]) || 0 : 1)) * 100) / 100; } return o; }
   // Tagesbilanz ohne Claude: Zahlen des Tages, Vergleich mit den Tagen davor, und was der Buchhaltung noch fehlt (30.11.)
@@ -2922,8 +3001,10 @@ Regeln:
     const k = kennzahlen(t, false);
     const e = t?.eintraege || [];
     const f = e.filter((x) => x.typ === "fahrt"), ausg = e.filter((x) => x.typ === "ausgabe");
-    if (!f.length && !ausg.length && !t?.beginn) return "Noch nichts eingetragen.";
     const mehr = (zahl, eins, viele) => zahl + " " + (zahl === 1 ? eins : viele);
+    const privatText = k.privatZahl ? mehr(k.privatZahl, "Privatfahrt", "Privatfahrten") + (k.privat ? ", " + km(k.privat) + " km" : "") : "";
+    if (!f.length && !ausg.length && !t?.beginn) return privatText ? "Nicht im Dienst. " + privatText + "." : "Noch nichts eingetragen.";
+    const woher = (s) => (!s.privat ? " (privat oder nicht eingetragen)." : s.privat >= s.km ? ", als Privatfahrt eingetragen." : ", davon " + km(s.privat) + " km als Privatfahrt eingetragen.");
     const z = [];
     z.push(mehr(k.fahrten, "Fahrt", "Fahrten") + ", Umsatz " + euro(k.umsatz) + (k.fahrten ? " (bar " + euro(k.bar) + ", Karte/Rechnung " + euro(k.unbar) + ")" : "") + (k.trinkgeld ? ", dazu " + euro(k.trinkgeld) + " Trinkgeld" : "") + ".");
     if (t?.beginn && t?.ende) z.unshift("Start " + wochentag(t.datum) + " " + t.beginn.zeit + ", Ende " + wochentag(endeDatum(t)) + " " + t.ende.zeit + ".");
@@ -2933,12 +3014,13 @@ Regeln:
     if (k.eurStd != null) teile.push(euro(k.eurStd, true) + " je Stunde");
     if (k.eurKm != null) teile.push("Kilometersatz " + euro(k.eurKm));
     if (teile.length) z.push(teile.join(", ") + ".");
+    if (privatText) z.push(privatText + " (nicht im Umsatz und nicht im Kilometersatz).");
     if (k.ausgaben) z.push("Ausgaben " + euro(k.ausgaben) + ", bleiben " + euro(k.umsatz + k.trinkgeld - k.ausgaben) + ".");
     // km-Stand gegen den letzten Feierabend und in sich (30.11.)
     const vorTag = (vorher || []).filter((x) => x.datum < t.datum && istArbeitstag(x)).sort((a, b) => a.datum.localeCompare(b.datum)).pop();
-    for (const s of kmLuecken([t], vorTag ? [vorTag] : []).filter((x) => x.bis === t.datum)) {
-      if (s.von === s.bis && s.art !== "tag") { if (s.km) z.push("Zwischen den Schichten " + km(s.km) + " km" + (s.art === "luecke" ? " (privat oder nicht eingetragen)." : " – km-Stand bitte prüfen.")); }
-      else if (s.art === "luecke") z.push("Seit dem Feierabend am " + datumKurz(s.von) + " " + km(s.km) + " km dazwischen (privat oder nicht eingetragen).");
+    for (const s of kmLuecken([t], vorTag ? vorher.filter((x) => x.datum >= vorTag.datum && x.datum < t.datum) : []).filter((x) => x.bis === t.datum)) {
+      if (s.von === s.bis && s.art !== "tag") { if (s.km) z.push("Zwischen den Schichten " + km(s.km) + " km" + (s.art === "luecke" ? woher(s) : " – km-Stand bitte prüfen.")); }
+      else if (s.art === "luecke") z.push("Seit dem Feierabend am " + datumKurz(s.von) + " " + km(s.km) + " km dazwischen" + woher(s));
       else if (s.art === "widerspruch") z.push("km-Stand bei Beginn (" + km(s.beginn) + ") ist kleiner als beim Feierabend am " + datumKurz(s.von) + " (" + km(s.ende) + ") – bitte prüfen.");
       else if (s.art === "gross") z.push("Seit dem Feierabend am " + datumKurz(s.von) + " wären es " + km(s.km) + " km – stimmt der km-Stand bei Beginn (" + km(s.beginn) + ")?");
       else if (s.art === "tag") z.push("km-Stand bei Ende (" + km(s.ende) + ") ist kleiner als bei Beginn (" + km(s.beginn) + ") – bitte prüfen.");
@@ -2968,6 +3050,7 @@ Regeln:
     if (ohneZahlart) fehlt.push(mehr(ohneZahlart, "Fahrt", "Fahrten") + " ohne bar oder Karte");
     if (ohneBetrag) fehlt.push(mehr(ohneBetrag, "Ausgabe", "Ausgaben") + " ohne Betrag und ohne Foto");
     if (ausg.some((x) => x.kategorie === "Tanken" && n(x.km_stand) == null)) fehlt.push("km-Stand beim Tanken");
+    if (e.some((x) => x.typ === "privat" && n(x.km) == null)) fehlt.push("km bei der Privatfahrt");
     if (k.fahrten && !t?.beginn) fehlt.push("Tagesbeginn");
     if (t?.beginn && n(t.beginn.km) == null) fehlt.push("km-Stand bei Beginn");
     if (t?.ende && n(t.ende.km) == null) fehlt.push("km-Stand bei Ende");
@@ -3099,7 +3182,7 @@ Nichts erfinden. Keine Aussagen über Tarife, Steuern oder Recht.`;
     if (id > S.heute) id = S.heute;
     const neu = id !== S.tagId;
     S.tagId = id;
-    if (!$("#fahrt-form").hidden) $("#ff-kopf").textContent = "Neue Fahrt · " + tagName(id);
+    if (!$("#fahrt-form").hidden) ffKopf();
     if (!vonSelbst) S.folgen = id === aktiverTag();
     if (neu && !$("#km-form").hidden) kmFormAuf(null);
     if (neu) { S.tag = null; S.offenAuf = null; S.loeschSicher = false; if (S.db) aboTag(id); }
@@ -3174,7 +3257,8 @@ Nichts erfinden. Keine Aussagen über Tarife, Steuern oder Recht.`;
   $("#ff-strecke").addEventListener("input", () => ffKmZeigen(true));
   $("#ff-km").addEventListener("input", () => { ffKm.auto = null; ffKm.lassen = ffKm.doppelt = false; ffKmZeigen(false); });
   $("#ff-kmknopf").addEventListener("click", (ev) => { ev.stopPropagation(); ffKmKnopf(); });
-  $("#fahrt-knopf").addEventListener("click", () => fahrtFormAuf($("#fahrt-form").hidden));
+  $("#fahrt-knopf").addEventListener("click", () => fahrtFormAuf(S.ffArt !== "fahrt", "fahrt"));
+  $("#privat-knopf").addEventListener("click", () => fahrtFormAuf(S.ffArt !== "privat", "privat"));
   $("#ff-abbrechen").addEventListener("click", () => fahrtFormAuf(false));
   $("#ff-eintragen").addEventListener("click", () => fahrtEintragen());
   // Enter im Formular trägt die Fahrt ein, nicht den Text oben
