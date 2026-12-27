@@ -13,7 +13,7 @@
 (() => {
   "use strict";
   // Immer die neueste Fassung: GitHub Pages lässt die Seite bis zu 10 min im Zwischenspeicher (25.11.).
-  const BAU = "43e2049495";
+  const BAU = "39bae0487d";
   function neuesteFassung() {
     try {
       fetch("version.json?t=" + Date.now(), { cache: "no-store" }).then((r) => r.json()).then((j) => {
@@ -1130,7 +1130,7 @@ td small.unter { display: block; font-size: 13px; color: var(--muted); font-weig
   const ZAHLART_NAME = { bar: "bar", karte: "Karte", rechnung: "Rechnung", "überweisung": "Überweisung" };
 
   /* ---------- Ablaufprotokoll (nur Abläufe, keine gesprochenen Inhalte) ---------- */
-  const FASSUNG = "App 23.12. 09:14";
+  const FASSUNG = "App 27.12. 21:37";
   const D = {
     id: "d-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), fassung: FASSUNG, start: new Date().toISOString(),
     ua: navigator.userAgent, vollbild: !!navigator.standalone || (window.matchMedia && matchMedia("(display-mode: standalone)").matches),
@@ -1470,7 +1470,32 @@ td small.unter { display: block; font-size: 13px; color: var(--muted); font-weig
     return datum && mo >= 1 ? { datum, gefunden: m[0] } : null;
   }
 
+  // Nachtragen ohne Claude (Entwurf 27.12.): „Gestern noch eine Fahrt …“, „Vorgestern …“, „Fahrt am 30.12. …“ gehören zu ihrem Tag.
+  // Ein Datum zählt nur rückwärts und höchstens 60 Tage weit; ohne Uhrzeit kommt der Eintrag ans Ende des Tages.
+  function nachtragTag(text) {
+    const g = text.match(/(?<!\p{L})(vor)?gestern(?!\p{L})/iu);
+    if (g) {
+      const vorn = /^\s*(?:vor)?gestern[\s,:]*(?:noch\s+)?(?:eine?\s+)?/i;
+      return { datum: plusTage(S.heute, g[1] ? -2 : -1), text: (vorn.test(text) ? text.replace(vorn, "") : text.replace(g[0], " ")).replace(/\s{2,}/g, " ").trim() };
+    }
+    const d = datumAusText(text);
+    if (!d) return null;
+    const jahr = /\d{4}/.test(d.gefunden), datum = d.datum > S.heute && !jahr ? Number(d.datum.slice(0, 4)) - 1 + d.datum.slice(4) : d.datum;
+    if (datum >= S.heute || datum < plusTage(S.heute, -60)) return null;
+    return { datum, text: text.replace(new RegExp("(?:(?:am|vom)\\s+)?" + d.gefunden.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i"), " ").replace(/\s{2,}/g, " ").trim(), nurFahrt: true };
+  }
   function lokalVerstehen(text) {
+    // Wer „Notiz“ voranstellt, meint eine Notiz, auch wenn „Kunde“ oder „Fahrt“ darin vorkommt
+    const notiz = text.match(/^\s*notiz(?!\p{L})[\s:,–-]*(.+)$/isu);
+    if (notiz) return [{ aktion: "neu", eintrag: { typ: "notiz", zeit: jetztHM(), text: notiz[1].trim() } }];
+    const nt = nachtragTag(text);
+    if (nt && nt.text) {
+      const a = lokalVerstehen(nt.text), x = a.length === 1 && a[0].aktion === "neu" ? a[0].eintrag : null;
+      if (x && (nt.nurFahrt ? ["fahrt", "privat"] : ["fahrt", "privat", "ausgabe", "pause", "kassa", "beginn", "ende"]).includes(x.typ) && (x.typ !== "fahrt" || [x.preis, x.km, x.von, x.nach].some((w) => w != null))) {
+        if (!/\d{1,2}(?::\d{2}|(?:\.\d{2})?\s*uhr)/i.test(nt.text)) { const t = S.offen?.get(nt.datum); x.zeit = t?.ende?.zeit || t?.eintraege?.at(-1)?.zeit || "12:00"; }
+        return [{ ...a[0], datum: nt.datum }];
+      }
+    }
     text = zahlwoerter(ohneSchlusswort(text));
     const t = text.toLowerCase();
     const letzter = (S.tag?.eintraege || []).at(-1);
@@ -2294,7 +2319,10 @@ Regeln:
     for (const a of aktionen || []) {
       if (a.aktion !== "neu" || a.eintrag?.typ !== "fahrt" || n(a.eintrag.preis) != null) continue;
       const datum = /^\d{4}-\d{2}-\d{2}$/.test(String(a.datum || "")) && a.datum <= S.heute ? a.datum : S.tagId;
-      const r = richtpreis({ ...a.eintrag, zeit: a.eintrag.zeit || jetztHM() }, datum);
+      // Nach Mitternacht zählt für Sonn- und Feiertage der echte Kalendertag, auch wenn die Schicht am Vortag begann (Entwurf 27.12.)
+      const zeit = a.eintrag.zeit || jetztHM(), beginn = minuten((datum === S.tagId ? S.tag : S.offen?.get(datum))?.beginn?.zeit);
+      const danach = beginn != null && minuten(zeit) < beginn ? plusTage(datum, 1) : datum;
+      const r = richtpreis({ ...a.eintrag, zeit }, danach <= S.heute ? danach : datum);
       if (r) { a.eintrag.preis = r.preis; a.eintrag.preis_info = r.info; }
     }
     return aktionen;
