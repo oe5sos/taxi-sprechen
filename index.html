@@ -13,7 +13,7 @@
 (() => {
   "use strict";
   // Immer die neueste Fassung: GitHub Pages lässt die Seite bis zu 10 min im Zwischenspeicher (25.11.).
-  const BAU = "39bae0487d";
+  const BAU = "10b839776d";
   function neuesteFassung() {
     try {
       fetch("version.json?t=" + Date.now(), { cache: "no-store" }).then((r) => r.json()).then((j) => {
@@ -712,6 +712,18 @@ label.pille-mic { cursor: pointer; user-select: none; -webkit-user-select: none;
 .beispiele summary { cursor: pointer; font-weight: 600; color: var(--amber-text); }
 .beispiele ul { margin: 8px 0 0; padding-left: 18px; display: grid; gap: 4px; }
 
+/* Nachfrage bei Zahlen, die nicht zusammenpassen (1.1.2027) */
+.frage { border-radius: 12px; background: var(--amber-soft); padding: 12px 14px; display: grid; gap: 10px; }
+.frage[hidden] { display: none; }
+.frage p { margin: 0; font-size: 16px; line-height: 1.35; overflow-wrap: anywhere; }
+.frage b { display: block; }
+.frage button { min-height: 48px; padding: 8px 14px; border-radius: 12px; border: 0; background: var(--amber); color: var(--on-amber); font-size: 17px; font-weight: 700; touch-action: manipulation; }
+.frage button[hidden] { display: none; }
+.frage:not([hidden]) + .knoepfe .knopf { line-height: 1.15; }
+.quittung.fragt { flex-wrap: wrap; }
+.quittung.fragt p { flex: 1 1 100%; }
+.quittung.fragt button { flex: 1; min-height: 44px; }
+.fragetext { display: block; margin-top: 8px; font-weight: 400; }
 .quittung { border-radius: 14px; background: var(--amber-soft); padding: 12px 14px; display: flex; gap: 12px; align-items: center; }
 .quittung p { margin: 0; flex: 1; min-width: 0; overflow-wrap: anywhere; font-weight: 500; }
 .quittung p small { display: block; font-weight: 400; color: var(--muted); font-size: 13px; }
@@ -937,6 +949,7 @@ td small.unter { display: block; font-size: 13px; color: var(--muted); font-weig
           <label class="feld breit"><span>Notiz</span><input id="ff-notiz" type="text" placeholder="nur wenn nötig"></label>
           <div class="chips" id="ff-notizchips" data-chips="notiz" data-ziel="ff-notiz" role="group" aria-label="Vorschläge für die Notiz"></div>
         </div>
+        <div class="frage" id="ff-frage" role="alert" hidden><p></p><button type="button"></button></div>
         <div class="knoepfe"><button type="button" class="knopf" id="ff-abbrechen">Abbrechen</button><button type="button" class="knopf haupt" id="ff-eintragen">Speichern</button></div>
       </div>
       <label for="eingabe">Was war? Einfach sagen.</label>
@@ -975,7 +988,7 @@ td small.unter { display: block; font-size: 13px; color: var(--muted); font-weig
       </details>
     </form>
 
-    <div class="quittung" id="quittung" hidden><p id="quittung-text"></p><button type="button" id="quittung-rueck">Rückgängig</button></div>
+    <div class="quittung" id="quittung" hidden><p id="quittung-text"></p><button type="button" id="quittung-aendern" hidden>Ausbessern</button><button type="button" id="quittung-rueck">Rückgängig</button></div>
 
     <div class="abschnitt" id="termine-abschnitt" hidden>
       <h2>Termine</h2>
@@ -1130,7 +1143,7 @@ td small.unter { display: block; font-size: 13px; color: var(--muted); font-weig
   const ZAHLART_NAME = { bar: "bar", karte: "Karte", rechnung: "Rechnung", "überweisung": "Überweisung" };
 
   /* ---------- Ablaufprotokoll (nur Abläufe, keine gesprochenen Inhalte) ---------- */
-  const FASSUNG = "App 27.12. 21:37";
+  const FASSUNG = "App 01.01. 15:49";
   const D = {
     id: "d-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), fassung: FASSUNG, start: new Date().toISOString(),
     ua: navigator.userAgent, vollbild: !!navigator.standalone || (window.matchMedia && matchMedia("(display-mode: standalone)").matches),
@@ -1213,9 +1226,12 @@ td small.unter { display: block; font-size: 13px; color: var(--muted); font-weig
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => { $("#toast").hidden = true; }, 5000);
   }
-  function quittiere(texte, quelle, rueck) {
-    const q = $("#quittung");
-    $("#quittung-text").innerHTML = esc(texte.join(" · ")) + "";
+  // frage = { text, id }: gespeichert ist es schon, „Ausbessern“ öffnet den Eintrag in der Liste
+  function quittiere(texte, quelle, rueck, frage) {
+    const q = $("#quittung"), knopf = $("#quittung-aendern");
+    q.classList.toggle("fragt", !!frage);
+    knopf.hidden = !frage?.id; knopf.dataset.id = frage?.id || "";
+    $("#quittung-text").innerHTML = esc(texte.join(" · ")) + "" + (frage ? '<span class="fragetext">' + frageHtml(frage.text) + "</span>" : "");
     S.rueck = rueck;
     $("#quittung-rueck").hidden = !rueck;
     q.hidden = false;
@@ -1851,14 +1867,16 @@ Regeln:
     try {
       const v = await verstehen(text);
       const aktionen = richtpreiseSetzen(hinUndZurueckSetzen(anBelegHaengen(v.aktionen, text))), quelle = v.quelle;
+      const frage = fragenZu(aktionen);
       const { texte, undo, endeTag } = await anwenden(aktionen, text);
+      if (frage) protokoll("nachfrage", { wo: "text" });
       protokoll("eingetragen", { quelle, aktionen: aktionen.length, ergebnisse: texte.length });
       // Feierabend gesagt: die Bilanz steht gleich unten (ohne Claude) (30.11.)
       if (!S.sample && aktionen.some((a) => (a.aktion === "neu" && a.eintrag?.typ === "ende" && !a.datum) || (a.aktion === "aendern" && a.id === "ende") || (a.aktion === "neu" && a.eintrag?.typ === "kassa" && S.tag?.ende))) bilanzSchreiben(endeTag || S.tagId).catch(() => {});
       feld.value = "";
       $("#vorlaeufig").textContent = "";
       if (texte.length) {
-        quittiere(texte, quelle, async () => { for (const u of undo.reverse()) await u(); $("#quittung").hidden = true; melde("Zurückgenommen."); });
+        quittiere(texte, quelle, async () => { for (const u of undo.reverse()) await u(); $("#quittung").hidden = true; melde("Zurückgenommen."); }, frage);
       } else {
         feld.value = text;
         quittiere(["Nichts gefunden, was zu ändern wäre. Der Text steht noch im Feld."], quelle, null);
@@ -1995,6 +2013,7 @@ Regeln:
     $("#fahrt-form").classList.toggle("privat", privat);
     $("#ff-notizchips").dataset.chips = privat ? "privat" : "notiz";
     ffKopf();
+    ffFrageWeg();
     if (!war) $("#ff-zeit").value = jetztHM(); // beim Wechsel Fahrt/Privatfahrt bleibt alles stehen
     chipsAuffrischen();
     $(privat ? "#ff-km" : "#ff-preis").focus();
@@ -2004,6 +2023,7 @@ Regeln:
   // km-Feld im Formular: kennt die App das Ziel, steht die Zahl für hin und zurück gleich drin; eine getippte Zahl bleibt stehen
   const ffKm = { auto: null, lassen: false, doppelt: false };
   function ffKmZeigen(streckeNeu) {
+    if (ffFrage.stand && ffFrage.stand !== ffStand()) ffFrageWeg();
     const feld = $("#ff-km"), t = streckeTeilen($("#ff-strecke").value.trim()), r = rundfahrt(t.von, t.nach);
     if (streckeNeu) {
       ffKm.lassen = false;
@@ -2024,6 +2044,18 @@ Regeln:
     else { feld.value = String(Math.round(n(feld.value.trim()) * 20) / 10).replace(".", ","); ffKm.doppelt = true; }
     ffKmZeigen(false);
   }
+  // Was die Nachfrage betrifft; ändert er daran etwas, wird neu geprüft
+  const ffFrage = { offen: null, stand: null };
+  const ffStand = () => JSON.stringify([S.ffArt, ...["#ff-preis", "#ff-km", "#ff-strecke"].map((id) => $(id).value.trim())]);
+  function ffFrageWeg() { ffFrage.offen = ffFrage.stand = null; frageZeigen($("#ff-frage"), $("#ff-eintragen"), null); }
+  function ffFrageNehmen() {
+    const f = ffFrage.offen?.felder;
+    if (!f) return;
+    if (f.preis != null) $("#ff-preis").value = String(f.preis).replace(".", ",");
+    if (f.km != null) { $("#ff-km").value = String(f.km).replace(".", ","); ffKm.auto = null; ffKm.lassen = true; }
+    ffFrage.stand = ffStand(); // ausgebessert heißt: nicht noch einmal fragen
+    fahrtEintragen();
+  }
   async function fahrtEintragen() {
     if (S.beschaeftigt) return;
     if (!S.db) { melde("Speichern geht hier gerade nicht."); return; }
@@ -2039,16 +2071,19 @@ Regeln:
     if (notiz) e.text = notiz;
     if (zeit) e.zeit = zeit;
     const gesagt = "Formular: " + [privat ? "Privatfahrt" : "", strecke, kmSelbst ? km(kmWert) + " km" : "", preis != null ? euro(preis) : "", ZAHLART_NAME[e.zahlart] || "", notiz].filter(Boolean).join(", ");
+    const aktionen = richtpreiseSetzen(hinUndZurueckSetzen([{ aktion: "neu", eintrag: e, kmLassen: ffKm.lassen }]));
+    const frage = ffFrage.stand === ffStand() ? null : nachfrage(aktionen[0].eintrag, S.tagId, alleTage());
+    if (frage) { ffFrage.offen = frage; ffFrage.stand = ffStand(); frageZeigen($("#ff-frage"), $("#ff-eintragen"), frage); protokoll("nachfrage", { wo: "formular" }); return; }
     S.beschaeftigt = true;
     const knopf = $("#ff-eintragen");
     knopf.disabled = true;
     try {
-      const aktionen = richtpreiseSetzen(hinUndZurueckSetzen([{ aktion: "neu", eintrag: e, kmLassen: ffKm.lassen }]));
       const { texte, undo } = await anwenden(aktionen, gesagt);
       protokoll("fahrt-formular", { art: e.typ, ergebnisse: texte.length });
       for (const id of ["#ff-preis", "#ff-km", "#ff-strecke", "#ff-notiz"]) $(id).value = "";
       $("#ff-zahlart").value = "bar";
       ffKm.auto = null; ffKm.lassen = ffKm.doppelt = false; ffKmZeigen(false);
+      ffFrageWeg();
       fahrtFormAuf(false);
       quittiere(texte, "formular", async () => { for (const u of undo.reverse()) await u(); $("#quittung").hidden = true; melde("Zurückgenommen."); });
     } catch (err) {
@@ -2161,8 +2196,7 @@ Regeln:
     const roh = $("#kmf-stand").value.replace(/[^\d]/g, ""), stand = roh ? Number(roh) : null, zeit = $("#kmf-zeit").value || jetztHM();
     if (!stand) { melde("Bitte den km-Stand eingeben."); $("#kmf-stand").focus(); return; }
     // Tippfehler abfangen: kleiner als der Stand davor, weit darüber oder größer als der danach – einmal nachfragen, dann gilt es
-    const { vor, nach } = kmNachbarn();
-    const falsch = vor && (stand < vor.km || stand - vor.km > KM_GROSS) ? "zuletzt " + km(vor.km) + " am " + datumKurz(vor.datum) : nach && stand > nach.km ? "danach " + km(nach.km) + " am " + datumKurz(nach.datum) : null;
+    const falsch = standFalsch(stand, kmNachbarn());
     if (falsch && k.gewarnt !== stand) {
       k.gewarnt = stand;
       kmHinweis("Passt nicht zusammen: " + falsch + ", hier " + km(stand) + ". Bitte nachsehen.", true);
@@ -2413,6 +2447,90 @@ Regeln:
     return aktionen;
   }
 
+  /* ---------- Tippfehler abfangen (1.1.2027, Martin: „Ja, einbauen“) ----------
+     Im Dezember standen 65 statt 6,5 km, 10 statt 40 km und der km-Stand bei den Litern. Passen die Zahlen nicht zusammen, fragt das Tagebuch
+     einmal nach: im Formular vor dem Speichern, beim Sprechen erst danach (Gesagtes darf nie verloren gehen).
+     Grenzen an 100 echten Fahrten eingestellt (werkzeug/nachfrage_test.mjs). Ergebnis: null oder { text, knopf, felder } – knopf und felder nur, wenn eine Zahl naheliegt. */
+  const euroKurz = (x) => euro(x, Number.isInteger(x));
+  const preisPasst = (kmZahl, preis) => preis <= Math.max(15, kmZahl * 3.6) && preis >= kmZahl * 0.7;
+  const kmPasst = (kmZahl, r) => kmZahl >= r.hin * 0.7 && kmZahl <= r.km * 3;
+  const zehntel = (x) => Math.round(x * 10) / 100;
+  function fahrtFrage(e) {
+    const k = n(e.km) || null, p = e.preis_info ? null : n(e.preis) || null, r = rundfahrt(e.von, e.nach);
+    const nimmKm = (x) => ({ knopf: km(x) + " km nehmen", felder: { km: x } });
+    if (k != null && r && !kmPasst(k, r)) {
+      const z = nurHin(zehntel(k), r) ? zehntel(k) * 2 : zehntel(k); // 65 statt 6,5: das Komma fehlt
+      return { text: km(k) + " km nach " + r.ziel + ", stimmt das? Hin und zurück sind es etwa " + km(r.km) + " km.", ...nimmKm(kmPasst(z, r) ? z : r.km) };
+    }
+    if (k != null && p != null && !preisPasst(k, p)) {
+      const frage = { text: km(k) + " km für " + euroKurz(p) + ", stimmt das?" };
+      if (p > k && zehntel(p) >= 9 && preisPasst(k, zehntel(p))) return { ...frage, knopf: euroKurz(zehntel(p)) + " nehmen", felder: { preis: zehntel(p) } };
+      if (p < k && zehntel(k) >= 2 && preisPasst(zehntel(k), p)) return { ...frage, ...nimmKm(zehntel(k)) };
+      return frage;
+    }
+    if (k != null && p == null && k > 600) return { text: km(k) + " km für eine Fahrt, stimmt das?" };
+    if (k == null && p > 600) return { text: euroKurz(p) + " für eine Fahrt, stimmt das?" };
+    return null;
+  }
+  function tankFrage(e) {
+    if (e.kategorie !== "Tanken") return null;
+    const l = n(e.liter) || null, b = n(e.betrag) || null, stand = n(e.km_stand);
+    if (l == null) return null;
+    if (l >= 1000) return { text: km(l) + " Liter? Das ist wohl der km-Stand.", ...(stand == null || stand === l ? { knopf: "Als km-Stand nehmen", felder: { liter: null, km_stand: l } } : {}) };
+    const jeLiter = (x) => b == null || (b / x >= 1 && b / x <= 2.6);
+    if (l > 90) return { text: zahlF.format(l) + " Liter getankt, stimmt das?", ...(b != null && jeLiter(zehntel(l)) ? { knopf: zahlF.format(zehntel(l)) + " Liter nehmen", felder: { liter: zehntel(l) } } : {}) };
+    return jeLiter(l) ? null : { text: zahlF.format(l) + " Liter für " + euroKurz(b) + ", stimmt das?" };
+  }
+  // km-Stand gegen den Stand davor und danach: kleiner, weit darüber oder größer als der nächste
+  function standFalsch(stand, { vor, nach }) {
+    return vor && (stand < vor.km || stand - vor.km > KM_GROSS) ? "zuletzt " + km(vor.km) + " am " + datumKurz(vor.datum) : nach && stand > nach.km ? "danach " + km(nach.km) + " am " + datumKurz(nach.datum) : null;
+  }
+  // e = der fertige Eintrag, datum = sein Tag, tage = alle Tage (mit diesem); eigeneId = beim Ändern nicht mit sich selbst vergleichen
+  function nachfrage(e, datum, tage, eigeneId) {
+    const f = ["fahrt", "privat"].includes(e.typ) ? fahrtFrage(e) : e.typ === "ausgabe" ? tankFrage(e) : null;
+    const stand = n(e.km_stand);
+    if (f || stand == null || !["beginn", "ende", "ausgabe", "kmstand", "vorkommnis"].includes(e.typ)) return f;
+    const andere = (tage || []).map((t) => (t.datum === datum ? { ...t, eintraege: (t.eintraege || []).filter((x) => x.id !== eigeneId) } : t)), t = andere.find((x) => x.datum === datum);
+    const zeit = e.zeit || jetztHM(); // Beginn: was in derselben Minute steht, kommt danach
+    const falsch = standFalsch(stand, nachbarStaende(andere, datum, e.typ === "beginn" ? (minuten(zeit) ?? 0) - 1 : sortSchluessel(zeit, t?.beginn?.zeit, e.vor), ["beginn", "ende"].includes(e.typ) ? e.typ : null));
+    return falsch ? { text: "Der km-Stand passt nicht: " + falsch + ", hier " + km(stand) + ". Stimmt das?" } : null;
+  }
+  const alleTage = () => [...(S.letzte || []).filter((x) => x.datum !== S.tagId), ...(S.tag ? [S.tag] : [])];
+  // Gesprochenes: die erste Frage zu dem, was gleich gespeichert wird. id fehlt, wenn der Eintrag an einem anderen Tag liegt.
+  function fragenZu(aktionen) {
+    for (const a of aktionen || []) {
+      let e = null, id = null, tag = S.tagId;
+      if (a.aktion === "neu" && a.eintrag && a.eintrag.typ !== "termin") {
+        e = a.eintrag;
+        const d = String(a.datum || e.datum || "");
+        tag = /^\d{4}-\d{2}-\d{2}$/.test(d) && d <= S.heute ? d : ["beginn", "ende"].includes(e.typ) ? randTag(e.typ, e.zeit || jetztHM()) : S.tagId;
+        id = ["beginn", "ende"].includes(e.typ) ? e.typ : (e.__id = e.__id || neueId());
+      } else if (a.aktion === "aendern" && !String(a.id).startsWith("t-")) {
+        const f = bereinigeFelder(a.felder), rand = ["beginn", "ende"].includes(a.id);
+        const alt = rand ? { typ: a.id, zeit: S.tag?.[a.id]?.zeit, km_stand: S.tag?.[a.id]?.km } : (S.tag?.eintraege || []).find((x) => x.id === a.id);
+        if (alt) { e = { ...alt, ...f }; id = a.id; }
+      }
+      const frage = e && nachfrage(e, tag, alleTage(), id);
+      if (frage) return { text: frage.text, id: tag === S.tagId ? id : null };
+    }
+    return null;
+  }
+  // „65 km nach Altmünster, stimmt das?“ fett, der Hinweis danach normal; Zahl und Einheit bleiben in einer Zeile
+  function frageHtml(text) {
+    const s = esc(text).replace(/(\d) (km|Liter)(?!\p{L})/gu, "$1\u00a0$2").replace(/km-Stand/g, "km\u2011Stand").replace(/stimmt das/gi, (x) => x.replace(" ", "\u00a0")), i = s.indexOf("? ");
+    return i < 0 ? "<b>" + s + "</b>" : "<b>" + s.slice(0, i + 1) + "</b> " + s.slice(i + 2);
+  }
+  // Zeigt die Frage im Feld und nennt den Speichern-Knopf um; frage = null räumt auf
+  function frageZeigen(feld, knopf, frage) {
+    feld.hidden = !frage;
+    feld.querySelector("p").innerHTML = frage ? frageHtml(frage.text) : "";
+    const b = feld.querySelector("button");
+    b.hidden = !frage?.knopf; b.textContent = frage?.knopf || "";
+    knopf.textContent = frage ? "Trotzdem speichern" : "Speichern";
+    knopf.classList.toggle("haupt", !frage?.knopf); // gibt es einen Vorschlag, ist er der gelbe Knopf
+    if (frage) feld.scrollIntoView({ block: "nearest" });
+  }
+
   async function belegVerarbeiten(datei) {
     if (!datei) return;
     if (!S.db) { melde("Speichern geht nur angemeldet auf claude.ai."); return; }
@@ -2659,6 +2777,7 @@ Regeln:
     }
     return '<div class="bearbeiten">' + beleg + '<div class="felder">' + html + "</div>" +
       (e.gesagt ? '<p class="gesagt">Gesagt: „' + esc(e.gesagt) + '“</p>' : "") +
+      '<div class="frage" role="alert" hidden><p></p><button type="button" data-aktion="nehmen"></button></div>' +
       '<div class="knoepfe"><button type="button" class="knopf weg' + (S.loeschSicher ? " sicher" : "") + '" data-aktion="loeschen">' + (S.loeschSicher ? (typ === "termin" ? "Wirklich absagen" : "Wirklich löschen") : (typ === "termin" ? "Absagen" : "Löschen")) + '</button>' +
       '<button type="button" class="knopf haupt" data-aktion="speichern">Speichern</button></div></div>';
   }
@@ -2671,8 +2790,34 @@ Regeln:
     });
     return bereinigeFelder(f);
   }
+  // Geänderte Felder in den Eintrag übernehmen → Meldung
+  function uebernimm(e, f) {
+    let meldung = "Gespeichert";
+    if ("preis" in f && n(f.preis) !== n(e.preis)) delete e.preis_info;
+    // Neue Strecke: km gleich hin und zurück; nur die km geändert: die Zahl gilt, wie sie ist
+    const andereStrecke = ["fahrt", "privat"].includes(e.typ) && ["von", "nach"].some((k) => k in f && (f[k] || "") !== (e[k] || "")), andereKm = "km" in f && n(f.km) !== n(e.km);
+    if (andereKm || (andereStrecke && e.km_info === "berechnet")) { if (!andereKm) f.km = null; delete e.km_info; }
+    for (const [k, v] of Object.entries(f)) { if (v == null) delete e[k]; else e[k] = v; }
+    if (andereStrecke) { hinUndZurueck(e, !!e.km_info); if (e.km_info) meldung = kurzText(e); }
+    return meldung;
+  }
+  // Nur fragen, wenn er an den Zahlen etwas geändert hat; derselbe Stand wird kein zweites Mal gefragt
+  const ZAHLEN_FRAGE = ["preis", "km", "von", "nach", "betrag", "liter", "km_stand", "kategorie"];
+  const zahlenStand = (f) => JSON.stringify(ZAHLEN_FRAGE.map((k) => f[k] ?? null));
+  function frageBeimAendern(li, f) {
+    const eid = li.dataset.id, rand = ["beginn", "ende"].includes(eid), stand = eid + zahlenStand(f);
+    const alt = rand ? { typ: eid, zeit: S.tag?.[eid]?.zeit, km_stand: S.tag?.[eid]?.km } : (S.tag?.eintraege || []).find((x) => x.id === eid);
+    if (!alt || S.frageStand === stand || !ZAHLEN_FRAGE.some((k) => k in f && (f[k] ?? "") !== (alt[k] ?? ""))) return null;
+    const e = structuredClone(alt);
+    uebernimm(e, { ...f });
+    const frage = nachfrage(e, S.tagId, alleTage(), eid);
+    if (frage) S.frageStand = stand;
+    return frage;
+  }
   async function speichere(li, istTermin) {
     const eid = li.dataset.id, f = felderAus(li);
+    const frage = istTermin ? null : frageBeimAendern(li, f);
+    if (frage) { S.frageFelder = frage.felder || null; frageZeigen(li.querySelector(".frage"), li.querySelector('[data-aktion="speichern"]'), frage); protokoll("nachfrage", { wo: "liste" }); return; }
     try {
       if (istTermin) {
         const { alt } = await schreibe("termine/" + eid, (x) => x ? { ...x, ...f, erinnerungen: f.erinnerungen || x.erinnerungen, sync: "offen" } : undefined);
@@ -2684,12 +2829,7 @@ Regeln:
           if (eid === "beginn" || eid === "ende") { t[eid] = { zeit: f.zeit || t[eid]?.zeit || jetztHM(), km: f.km_stand ?? null }; return; }
           const e = t.eintraege.find((x) => x.id === eid);
           if (!e) return;
-          if ("preis" in f && n(f.preis) !== n(e.preis)) delete e.preis_info;
-          // Neue Strecke: km gleich hin und zurück; nur die km geändert: die Zahl gilt, wie sie ist
-          const andereStrecke = ["fahrt", "privat"].includes(e.typ) && ["von", "nach"].some((k) => k in f && (f[k] || "") !== (e[k] || "")), andereKm = "km" in f && n(f.km) !== n(e.km);
-          if (andereKm || (andereStrecke && e.km_info === "berechnet")) { if (!andereKm) f.km = null; delete e.km_info; }
-          for (const [k, v] of Object.entries(f)) { if (v == null) delete e[k]; else e[k] = v; }
-          if (andereStrecke) { hinUndZurueck(e, !!e.km_info); if (e.km_info) meldung = kurzText(e); }
+          meldung = uebernimm(e, f);
           sortiere(t);
         });
         quittiere([meldung], "claude", async () => { await schreibe("tage/" + id, () => alt || null); $("#quittung").hidden = true; });
@@ -3236,6 +3376,10 @@ Nichts erfinden. Keine Aussagen über Tarife, Steuern oder Recht.`;
   /* ---------- Bedienung ---------- */
   $("#eingabe-form").addEventListener("submit", (ev) => { ev.preventDefault(); eintragen(); });
   $("#eingabe").addEventListener("keydown", (ev) => { if (ev.key === "Enter" && !ev.shiftKey && !ev.isComposing) { ev.preventDefault(); eintragen(); } });
+  $("#quittung-aendern").addEventListener("click", (ev) => {
+    S.offenAuf = ev.currentTarget.dataset.id; S.loeschSicher = false; $("#quittung").hidden = true; zeigeTag();
+    document.querySelector('#liste li[data-id="' + CSS.escape(S.offenAuf) + '"]')?.scrollIntoView({ block: "center" });
+  });
   $("#quittung-rueck").addEventListener("click", async () => { const r = S.rueck; S.rueck = null; if (r) { try { await r(); } catch (e) { melde("Zurücknehmen ging nicht: " + fehlerText(e)); } } });
   $("#tag-zurueck").addEventListener("click", () => waehleTag(plusTage(S.tagId, -1)));
   $("#tag-vor").addEventListener("click", () => waehleTag(plusTage(S.tagId, 1)));
@@ -3256,12 +3400,22 @@ Nichts erfinden. Keine Aussagen über Tarife, Steuern oder Recht.`;
       if (bild) { bild.classList.toggle("gross"); return; }
       const akt = ev.target.closest("[data-aktion]");
       if (akt?.dataset.aktion === "speichern") return speichere(li, istTermin);
+      if (akt?.dataset.aktion === "nehmen") {
+        for (const [k, v] of Object.entries(S.frageFelder || {})) { const el = li.querySelector('[data-feld="' + k + '"]'); if (el) el.value = v == null ? "" : String(v).replace(".", ","); }
+        S.frageStand = li.dataset.id + zahlenStand(felderAus(li)); // ausgebessert: nicht noch einmal fragen
+        return speichere(li, istTermin);
+      }
       if (akt?.dataset.aktion === "loeschen") return loesche(li, istTermin);
       if (ev.target.closest(".zeile, .termin")) { S.offenAuf = S.offenAuf === li.dataset.id ? null : li.dataset.id; S.loeschSicher = false; zeigeTag(); }
     };
   }
   $("#liste").addEventListener("click", listenKlick(false));
   $("#termine").addEventListener("click", listenKlick(true));
+  // Zahl ausgebessert: die Frage verschwindet, beim Speichern wird neu geprüft
+  $("#liste").addEventListener("input", (ev) => {
+    const li = ev.target.closest("li[data-id]"), feld = li?.querySelector(".frage");
+    if (feld && !feld.hidden) { S.frageStand = null; frageZeigen(feld, li.querySelector('[data-aktion="speichern"]'), null); }
+  });
   $("#tag-auswerten").addEventListener("click", () => auswerten("tag"));
   $("#monat-auswerten").addEventListener("click", () => auswerten("monat"));
   $("#excel").addEventListener("click", speichereExcel);
@@ -3282,6 +3436,8 @@ Nichts erfinden. Keine Aussagen über Tarife, Steuern oder Recht.`;
   $("#kmf-speichern").addEventListener("click", () => kmEintragen());
   $("#kmf-stand").addEventListener("input", () => { const k = S.kmForm; if (k?.gewarnt != null) { k.gewarnt = null; kmHinweis(kmZuletzt()); } });
   $("#km-form").addEventListener("keydown", (ev) => { if (ev.key === "Enter") { ev.preventDefault(); kmEintragen(); } });
+  $("#ff-frage").querySelector("button").addEventListener("click", () => ffFrageNehmen());
+  $("#ff-preis").addEventListener("input", () => { if (ffFrage.stand) ffFrageWeg(); });
   $("#ff-strecke").addEventListener("input", () => ffKmZeigen(true));
   $("#ff-km").addEventListener("input", () => { ffKm.auto = null; ffKm.lassen = ffKm.doppelt = false; ffKmZeigen(false); });
   $("#ff-kmknopf").addEventListener("click", (ev) => { ev.stopPropagation(); ffKmKnopf(); });
